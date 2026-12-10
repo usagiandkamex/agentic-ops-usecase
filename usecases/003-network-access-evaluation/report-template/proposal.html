@@ -4,6 +4,7 @@
   重要: 本ページは提案のみ。az / Bicep は実行しない前提のコード提示（コピー用）。
   区域: PROPOSAL_BLOCKS（提案ブロックを提案数だけ複製）。各ブロック内に CONSIDERATION_ITEMS（チェックリスト <li>）を複製する。
   ギャップ meta（GAP_DESIRED / GAP_MEETS / GAP_RESPONSIBLE / GAP_OVERALL）はギャップサマリに表示。
+  GAP_MEETS=null は「判定不可」、GAP_OVERALL=Unknown は「判定不可（Unknown）」。Unknown で提案なしの場合は専用フォールバック「判定不可のため変更提案なし。未確認事項の解消・再評価が必要」を出す。
   空セクションの扱い（重要）: 提案が 0 件でも <h2>「変更提案」を削除しない。PROPOSAL_BLOCKS を空にせず、下記フォールバックを 1 回だけ出力する。
     - PROPOSAL_BLOCKS 0 件（期待状態を満たす / CheckOnly）: <p class="empty">変更提案はありません（現状が期待状態を満たしています。または現状確認のみの依頼です）。</p>
   このテンプレは参照元。read_file で読み置換・ブロック複製だけで完成させ create_file で 1 回書き出す（複製→編集しない・生成スクリプト不要）。<style>・<span class="crumb">・<footer> を削除・簡略化しない。
@@ -61,6 +62,7 @@
     <div><span class="k">担当レイヤ</span>{{GAP_RESPONSIBLE}}</div>
   </div>
   <p class="note">下記は「期待状態を実現するために何を判断し、どう変更しうるか」の提案。<b>az / Bicep はコピー用の提案であり、本エージェントは実行しない</b>。適用可否・実施はユーザーが判断する。最小権限（送信元は最小範囲・ポート/プロトコルは限定）を原則とする。</p>
+  <p class="note">Unknown は期待状態の充足を確認できない状態であり、未確認構成の変更案は作らない。確定拒否と Unknown が併存する場合、既知の拒否への提案だけで総合許可は保証されず、未確認事項の解消・再評価も必要。</p>
 
   <!-- SECTION: proposals -->
   <h2>担当レイヤ別の判断チェックリストと変更案</h2>

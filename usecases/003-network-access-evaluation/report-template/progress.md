@@ -35,8 +35,8 @@
 
 ## 収集・判定ゲート（切れ目ごと・完了で x）
 - [ ] G0（手順3→4）: capabilityDetection に関係レイヤの可否を記録（利用可 / 未構成 / 対象外 / 参照不可）。対象リソースの publicExposure（Public IP / LB / AppGW / Front Door）を READ 確定
-- [ ] G1（手順4→5）: pathLayers[] の全 applicable レイヤで rulesEvaluated を READ 取得済み（取得不可レイヤは reason に「確認不可」を明記）。collector は decision を確定しない（evaluator の責務）
-- [ ] G2（手順5→6）: 全 applicable レイヤに matched/decision が確定・overall.decision が全レイヤ AND と整合・desiredState≠CheckOnly かつ meets=false なら proposals が 1 件以上・summary の各件数が pathLayers/proposals と一致
+- [ ] G1（手順4→5）: pathResolved・evidenceStatus・evaluationContext と規則を記録。取得不可/不完全は Unavailable と不足理由、非適用確認済みのみ NotApplicable。App Service は main/SCM 別 default/継承、APIM は要求適用性と base 配置/実効ポリシーを記録。collector は判定しない
+- [ ] G2（手順5→6）: 全レイヤの Allow/Deny/Unknown/NA が確定。総合は要求経路上の確定 Deny 優先、なければ未知/未解決/全 NA/空経路は Unknown、必要全レイヤの確認済み Allow のみ Allowed。Unknown/NA の matched=null。総合 Unknown で CheckOnly 以外の meets=null・提案なし。meets=false なら提案あり。summary（unknownLayerCount 含む）が一致
 - [ ] G3（手順6-3・最終）: HTML 4 種＋evaluated-rules.csv＋findings.json＋progress.md のみ・未置換トークンや BEGIN/END 残存なし・SECTION アンカー全残存・CSV は UTF-8 BOM
 
 ## 収集の直列化・DNS 解決（R2）
@@ -51,8 +51,8 @@
 - [ ] 各 HTML の `<h2>` セクションを 1 つも削除していない（0 件でもフォールバック行でセクションを残す）
 - [ ] 各 HTML に必須 `<!-- SECTION: x -->` アンカーが全て残っている（index=query/verdict/path-summary/top-proposal、evaluation=layer-summary/rule-detail、proposal=gap/proposals、architecture=path-diagram/not-on-path）: <アンカー検査出力 不足 0 件>
 - [ ] 各テーブルの <thead> 列がテンプレートと一致（列の新設・削除・改名なし）: <thead 検査 不一致 0 件>
-- [ ] 判定ピルのクラスが dec-Allow/dec-Deny/dec-NA のみ・総合判定バッジが v-Allowed/v-Denied のみ（ラベル直書きなし）
-- [ ] architecture.html は送信元→対象で実際に通過するホップ（Node/Allow/Deny）のみを図示し、適用外（NA）は not-on-path セクションに文章で列挙（図に NA ホップを出さない）・末尾の余分な矢印（&rarr;）が残っていない
+- [ ] 判定ピルは dec-Allow/dec-Deny/dec-Unknown/dec-NA、総合バッジは v-Allowed/v-Denied/v-Unknown。Unknown/null は判定不可と表示（許可や対象外へ変換しない）
+- [ ] architecture.html は Node/Allow/Deny/Unknown を図示し、Unknown は確認不可・経路候補と明示。非適用確認済み NA のみ not-on-path へ列挙・末尾の余分な矢印なし
 - [ ] レポートフォルダに temp-*.* / 別名 findings-*.json が残っていない（成果物は HTML4/CSV1/findings.json/progress.md のみ）
 - [ ] BEGIN/END 区域は対応配列の全要素を1行ずつ展開（省略・集約行なし）
 - [ ] 出力に {{...}} / BEGIN/END マーカー / テンプレ先頭コメントが残っていない

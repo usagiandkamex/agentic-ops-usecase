@@ -33,18 +33,21 @@
 - [ ] 手順6 保存前レビュー（検証チェックリスト全項目）／全合格
 - [ ] 手順7 保存・提示（reports/<YYYYMMDD-HHmmss>/ に確定・要約提示）
 
-## 収集ゲート（切れ目ごと・pending を 0 にしてから次へ・完了で x）
+## 収集ゲート（G0 は登録確認、G1以降は対象期日の pending を 0・完了で x）
 - [ ] G0（手順2→3）: collectionPlan[] に全収集タスクを materialize（利用可→pending / 参照不可→downgraded）
-- [ ] G1（手順3→4）: dueStep=3 タスク（authoritativeResourceEnumeration / ResourceHealth / Metrics / ActivityLog / Alerts）が全て証跡付き terminal（権威列挙が failed なら停止・レポート生成しない）
+- [ ] G1（手順3→4）: dueStep=3 タスクが全て証跡付き terminal。全リソース×ソースに要求/実観測区間・取得時刻/成否・完全性根拠・欠落と理由。empty-verified は全対象/当該ソース全要求区間の検証済み0件のみ、部分/未取得は downgraded（権威列挙 failed は停止）
 - [ ] G2（手順4→5）: dueStep=4 タスク（Ops:monitoringCoverage）が証跡付き terminal
-- [ ] G3（手順6・最終）: collectionPlan[] に pending 0 件・failed 0 件・done→対象配列が非空
+- [ ] G3（手順6・最終）: collectionPlan[] に pending 0 件・failed 0 件・done→対象配列が非空かつソース全取得証跡あり、downgraded→部分/不可の coverage と理由あり
+- [ ] 証拠ゲート: 保持内/API成功/0件のみで full にせず、ソース full と可用性証拠 full を区別。現在状態・全Activity Log取得0件から期間稼働率を推定しない
+- [ ] 数値ゲート: 部分/不可の全期間値 null、観測限定値は区間/正の分母/停止和集合と別表示。SLAは入力目標＋十分な全期間証拠のみ、他はnotEvaluated/nullと理由
+- [ ] 集計ゲート: 全対象fullでない総合平均はnull。SLA達成/未達/未評価の和＝対象数。全期間件数/観測件数/未取得を区別し、nullを0/100へ補完しない
 
 ## テンプレ準拠チェック（手順5・6・逐語複製の確認）
 - [ ] テンプレは read_file で読む参照元（保存先に複製しない）。HTML を書き直さない
 - [ ] 前回レポート・簡易版・記憶した HTML をベースに再構成していない（毎回テンプレを read_file した内容のみがベース）
 - [ ] 各 HTML の `<style>` ブロック・`<header>` の `<span class="crumb">`・`<footer>` を削除・簡略化していない
 - [ ] 各 HTML の `<h2>` セクションを 1 つも削除していない（0 件でもフォールバック行でセクションを残す）
-- [ ] 各 HTML に必須 `<!-- SECTION: x -->` アンカーが全て残っている（index=summary/top-incidents、availability=availability-method/availability-detail/sla-summary、incidents=incidents-list/alerts-list、operations=ops-checklist/nfr-mapping）: <アンカー検査出力 不足 0 件>
+- [ ] 各 HTML に必須 `<!-- SECTION: x -->` アンカーが全て残っている（index=summary/top-incidents、availability=availability-method/availability-detail/sla-summary/source-coverage、incidents=incidents-list/alerts-list、operations=ops-checklist/nfr-mapping）: <アンカー検査出力 不足 0 件>
 - [ ] 各テーブルの <thead> 列がテンプレートと一致（列の新設・削除・改名なし）: <thead 検査 不一致 0 件>
 - [ ] BEGIN/END 区域は対応配列の全要素を1行ずつ展開（省略・「その他N件」集約行なし）
 - [ ] 出力に {{...}} / BEGIN/END マーカー / テンプレ先頭コメントが残っていない

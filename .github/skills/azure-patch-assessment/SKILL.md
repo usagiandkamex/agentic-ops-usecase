@@ -1,14 +1,17 @@
 ---
 name: 'azure-patch-assessment'
 description: 'Azure Update Manager の既存評価結果を読み取り専用で参照し、対象 VM のパッチ適用可否・優先度を判定する（適用は行わず提示に留める）。'
-agent: 'azure-config-inventory-analyst'
 ---
+
+## 起動と委譲
+
+VS Code（Copilot ハーネス）と GitHub Copilot app 用の入口。`azure-config-inventory-analyst` を選択済みならこの本文をそのまま実行する。それ以外は `agent` の委譲ツールで同エージェントに利用者の入力と以下の本文を渡す。見つからなければ代行せず停止し、利用者に同エージェントでの開始を案内する。承認前はスコープ解決と収集能力判別だけを行い、棚卸収集・判定を開始しない。委譲前には質問せず、承認は Orchestrator が取得する。
 
 # パッチ適用可否判定（Patch Assessment）
 
 棚卸・脆弱性照合を踏まえ、対象 VM の **パッチ適用可否と優先度**を **READ 専用**で判定する。
 **適用そのものは行わず**、可否・優先度・推奨手順の提示に留める。
-共通ルール・判定基準はエージェント定義 [002-config-inventory-analyst.agent.md](../agents/002-config-inventory-analyst.agent.md) に従う。
+共通ルール・判定基準はエージェント定義 [002-config-inventory-analyst.agent.md](../../agents/002-config-inventory-analyst.agent.md) に従う。
 
 ## このプロンプトの位置づけ
 
@@ -20,7 +23,7 @@ agent: 'azure-config-inventory-analyst'
 
 ## 実行（委譲・重要）
 
-**本プロンプトのバインド先はオーケストレーター `azure-config-inventory-analyst`**。このフェーズの実処理（パッチ適用可否判定＝findings.json の patchAssessment 確定）は **collector（`azure-inventory-collector`）へ委譲**して行い、**オーケストレーターは自分で収集・判定を実行しない**（① スコープ解決 → ② 収集能力判別 → ③ 単一承認 → ⑤ collector へ委譲、の順）。collector は質問ツールを持たないため承認後は**無停止・並列で走り切る**。**判定基準（〈参照 D〉）・並列化/fetch 台帳・CVE ソースルーティングの正典は [002-inventory-collector.agent.md](../agents/002-inventory-collector.agent.md)**。**適用そのものは一切行わず提示に留める**（本プロンプトには詳細を重複記載しない）。
+**本スキルの委譲先はオーケストレーター `azure-config-inventory-analyst`**。このフェーズの実処理（パッチ適用可否判定＝findings.json の patchAssessment 確定）は **collector（`azure-inventory-collector`）へ委譲**して行い、**オーケストレーターは自分で収集・判定を実行しない**（① スコープ解決 → ② 収集能力判別 → ③ 単一承認 → ⑤ collector へ委譲、の順）。承認後はブロッカーがなければ無停止・並列で完走する。**判定基準（〈参照 D〉）・並列化/fetch 台帳・CVE ソースルーティングの正典は [002-inventory-collector.agent.md](../../agents/002-inventory-collector.agent.md)**。**適用そのものは一切行わず提示に留める**（本スキルには詳細を重複記載しない）。
 
 ## 出力（`findings.json`）
 

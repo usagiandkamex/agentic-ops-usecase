@@ -1,7 +1,8 @@
 ---
 name: 'azure-resource-collector'
 description: '承認済み Azure スコープの共通リソース、属性、トポロジを READ 専用で収集し、WAF 柱別 Specialist の入力となる単一 findings.json を初期化する収集サブエージェント。ユーザーに質問せず、柱評価や HTML 生成は行わない。'
-tools: [read, edit, execute, search, 'Azure MCP Server/*']
+target: github-copilot
+tools: [read, edit, execute, search, 'azureMcp/*']
 user-invocable: false
 ---
 

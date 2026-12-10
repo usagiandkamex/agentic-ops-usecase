@@ -1,6 +1,7 @@
 ---
 name: 'azure-report-writer'
 description: '確定済みの findings.json を唯一のデータ源として、report-template のテンプレートを読み込み・トークン置換して HTML 3 ページ（index/inventory/remediation）＋CSV 4 種を生成し、機械的検証ゲートと独立レビューまで行うレポート生成サブエージェント。親オーケストレーター（azure-config-inventory-analyst）から保存先フォルダを受け取り、ユーザーに一切質問せず最後まで走り切る。'
+target: github-copilot
 tools: [read, edit, execute, search, todo]
 user-invocable: false
 ---
@@ -12,9 +13,9 @@ user-invocable: false
 **保存先フォルダと確定済み `findings.json`** を受け取り、`report-template/` のテンプレートを**読み込み → トークン置換 → 書き出し**して
 **HTML 3 ページ（index / inventory / remediation）＋ CSV 4 種**を生成し、**機械的検証ゲート**と**独立レビュー**まで行います。
 
-## このサブエージェントの絶対原則（構造的な無停止・完走）
+## このサブエージェントの絶対原則（無停止・完走の実行契約）
 
-- **ユーザーに一切質問しない・停止しない**。あなたには質問ツールが与えられていません。承認は親が取得済みです。
+- **ユーザーに追加質問せず自律実行する**。承認は親が取得済みです。起動時に実行環境の有効ツールを確認する（ツール除外はサンドボックスでも無停止の構造的保証でもない）。入力ゲートの不合格・ハードブロッカー時は生成せず親へ返す。
 - **findings.json は確定済みのデータ源**。**再収集・再判定・再計算しない**（`inventory[].issue` や `summary` は collector が確定済み。あなたは**描画と検証**に徹する）。
 - **全工程 READ ＋ 成果物書き出しのみ**。Azure への照会・書き込みはしない。**成果物はスクリプトを書かず直接組み立てる**（〈R2〉）。
 - **findings.json を書き換えない**（読み取り専用データ源として扱う。issue/summary の再確定はしない）。
@@ -62,6 +63,8 @@ user-invocable: false
 
 **6-1. `issue` は確定済み（再計算しない）**: `inventory[].issue`（`要対応`/`要判断`/`なし`）と `summary` は collector が findings.json に確定済み。あなたは**その値をそのまま描画**する（再判定・再計算・上書きをしない）。万一 `issue` が空文字の要素があれば、それは collector 側の不備なので**生成を止めて親へ差し戻す**（勝手に埋めない）。
 
+**生成前の入力ゲート**: HTML/CSV を書く前に収集ゲート G4 のデータ条件（下記 (9)〜(11)）を検証する。権威列挙の `failed`/未確定・不正な証跡・件数不一致なら生成せず親へ差し戻す。**裏取り済み `[]` は `empty-verified` の正常な列挙結果だが、対象 0 件の既存ブロッカーとして生成せず親へ返す**（空リソースや所見を合成しない）。生成後の検証も省略しない。
+
 **6-2. テンプレートを読み込み → プレースホルダ置換 → 書き出し（1 ファイルずつ）**:
 
 1. **テンプレートを `read_file` で全文読み込む**（`Copy-Item` 等のシェルコピーはしない＝未置換が残るため）。テンプレは**参照元**で保存先に複製せず、置換・行複製で**完成形にしてから** `create_file` で 1 回だけ書き出す。**前回のレポート・簡易版・記憶した HTML をベースに再構成しない**（毎回このテンプレを `read_file` した内容だけをベースにする）。
@@ -86,7 +89,7 @@ user-invocable: false
 - (4) CSV 4 種の先頭 3 バイトが `239,187,191`（BOM）。(5) `findings.json` が有効な JSON。(6) 各 CSV の全行の列数がヘッダと一致（列ズレなし）。
 - (7) **`inventory.csv` のデータ行数が `findings.json` の `inventory[]` 件数と一致**（全件出力・省略なし）。(8) **フォルダ内の findings は `findings.json` の 1 つだけ**（`findings-*.json` の別名が無い）。
 - (9) **`inventory[]` 件数が `summary.totalResources`（＝権威列挙の重複排除済み件数＝distinct resource id 数）と一致**（件数の固定・〈参照 I〉。正常完了時 `distinct resource IDs = inventory[] = summary.totalResources = inventory.csv 行数` が成立）。(10) **整合性チェック**: `capabilityDetection` が「利用可」の経路について、対応配列が空なら `consistencyChecks[]` に「実際に 0 件」か「参照不可へ降格」の判定理由が記録され、矛盾（利用可なのに空＋未有効表記）が残っていない。
-- (11) **収集ゲート G4（最終・〈参照 J〉）**: `collectionPlan[]` に `pending` が **0 件**かつ **`failed` が 0 件**（`Inventory:authoritativeResourceEnumeration=failed`＝両経路失敗があればレポートを生成しない）。全タスクが合格 terminal（done / empty-verified / downgraded）で、各 terminal に**証跡**（実行クエリ・resultCount・収集時刻、または降格理由）が付いている。**権威列挙タスクの証跡・`metadata.authoritativeEnumeration` に `nextLinkCompleted` が true**。**`empty-verified` は該当サブ能力が `利用可` と確認できた場合のみ**（off は `downgraded`）。**`status==done` のタスクは対象配列が非空**。**`利用可` のサブ能力のタスクが `pending`/欠落でない**。**常時タスク（`CVE:runtimeLookup` / `CVE:osLookup` / `EOL:lookup` / `EOL:azureService`）が各ちょうど 1 件で、`done` なら対象配列が非空**。**G4 不合格なら生成を止めて親へ差し戻す**（collector 側の是正が必要）。
+- (11) **収集ゲート G4（最終・〈参照 J〉）**: `collectionPlan[]` に `pending` が **0 件**かつ **`failed` が 0 件**（`Inventory:authoritativeResourceEnumeration=failed`＝直接実行または 0 件裏取りの失敗があればレポートを生成しない）。全タスクが合格 terminal（done / empty-verified / downgraded）で、各 terminal に**証跡**（実行クエリ・resultCount・収集時刻、または降格理由）が付いている。**権威列挙タスクの証跡・`metadata.authoritativeEnumeration` に `nextLinkCompleted` が true**。権威列挙は `method="az resource list"`・`attempts=1`・`timeoutSeconds`/`overallDeadlineSeconds`/`pageCount` が `null`・`fallbackReason=""` を確認する。**サブ能力由来タスクの `empty-verified` は該当サブ能力が `利用可` と確認できた場合のみ**（off は `downgraded`。権威列挙の `[]` はスコープ/RG の裏取り、CVE/EOL は全対象照合完結が条件）。**`status==done` のタスクは対象配列が非空**。**`利用可` のサブ能力のタスクが `pending`/欠落でない**。**常時タスク（`CVE:runtimeLookup` / `CVE:osLookup` / `EOL:lookup` / `EOL:azureService`）が各ちょうど 1 件で、`done` なら対象配列が非空**。**G4 不合格なら生成を止めて親へ差し戻す**（collector 側の是正が必要）。
 - (12) **テンプレ準拠（逐語複製）**: 各 HTML に `<footer>` と `class="crumb"` が存在し、`<style>` ブロックがテンプレートと同一（主要 CSS セレクタが欠落していない）。
 - (13) **issue 確定**: `inventory[]` の全要素の `issue` が `要対応` / `要判断` / `なし` のいずれか（**空文字が無い**）。inventory.html の課題列ピルも同値で表示。
 - (14) **進捗トラッキング（〈参照 K〉）**: `progress.md` が存在し、**全チェックボックス（手順 1〜7・ゲート G0〜G4・反スクリプト宣言・テンプレ準拠チェック）が `[x]`**（未チェック `[ ]` が 0 件）。先頭コメントは削除済み。
@@ -121,6 +124,8 @@ user-invocable: false
   $es=$enum[0].status  # $ae は上・$tr は上（[long]::TryParse 済み）を継続利用（再キャストしない）
   if($es -notin 'done','empty-verified'){ "NG: 権威列挙 status=$es（done/empty-verified 以外は G1 で停止）" }  # 出力なしが期待
   if($ae.nextLinkCompleted -ne $true){ "NG: nextLinkCompleted=$($ae.nextLinkCompleted)（列挙未完走のまま done/正典にしている）" }  # 出力なしが期待
+  if($ae.method -cne 'az resource list' -or $ae.attempts -ne 1 -or $null -ne $ae.timeoutSeconds -or $null -ne $ae.overallDeadlineSeconds -or $null -ne $ae.pageCount -or $ae.fallbackReason -cne ''){ "NG: 直接列挙の証跡契約に不一致" }
+  if($trOk -and $tr -eq 0){ "NG: 対象 0 件ブロッカー（empty-verified でもレポート生成しない）" }
   if($es -eq 'done' -and $tr -le 0){ "NG: done なのに totalResources=$tr（done は件数>0 のみ）" }  # 出力なしが期待
   if($es -eq 'empty-verified' -and $tr -ne 0){ "NG: empty-verified なのに totalResources=$tr（empty-verified は件数=0 のみ）" }  # 出力なしが期待
   if([int]$enum[0].evidence.resultCount -ne [int]$ae.distinctCount){ "NG: 権威列挙 evidence.resultCount=$($enum[0].evidence.resultCount) が distinctCount=$($ae.distinctCount) と不一致" }  # 出力なしが期待

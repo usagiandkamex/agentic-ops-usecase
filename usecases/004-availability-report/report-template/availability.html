@@ -7,13 +7,15 @@
   - 出力に {{...}} や BEGIN/END マーカー、この先頭コメントを残さないこと。
   トークン: META_DATETIME(JST) / PERIOD_LABEL / META_SCOPE
   区域:
-    - AVAILABILITY_ROWS: リソース別稼働率（RESOURCE_NAME / RESOURCE_TYPE / AVAILABILITY_PCT / SLA_TARGET / RTO_TARGET / RPO_TARGET / SLA_MET_LABEL / SLA_MET_CLASS(good|bad|warn) / DOWNTIME_MIN / METHOD_NOTE）
-    - SLA_TYPE_ROWS: 種別別 SLA サマリ（RESOURCE_TYPE / SLA_TARGET / AVG_AVAILABILITY / MET_COUNT / BREACHED_COUNT）
-  SLA 目標値の出所（重要）: SLA_TARGET / RTO_TARGET / RPO_TARGET は「構築中システム自身の SLA / 稼働率 / 目標復旧水準」（非機能要求グレードで定義・sla-targets.csv 入力）であり、Azure サービスの公表 SLA ではない。入力が無いリソースは SLA_TARGET を「未入力」・RTO_TARGET/RPO_TARGET を「—」・SLA_MET_LABEL を「—（未入力）」・SLA_MET_CLASS を warn とし、達成判定をしない（公表 SLA で埋めない）。RTO/RPO は目標値の表示のみ（実測はしない）。
+    - AVAILABILITY_ROWS: リソース別稼働率（RESOURCE_NAME / RESOURCE_TYPE / AVAILABILITY_PCT / EVIDENCE_STATUS / OBSERVED_AVAILABILITY / OBSERVED_INTERVALS / OBSERVED_DENOMINATOR_MIN / OBSERVED_DOWNTIME_MIN / CURRENT_STATE_NOTE / SLA_TARGET / RTO_TARGET / RPO_TARGET / SLA_MET_LABEL / SLA_MET_CLASS(good|bad|warn) / SLA_REASON / DENOMINATOR_MIN / DOWNTIME_MIN / METHOD_NOTE / COVERAGE_IDS）
+    - SLA_TYPE_ROWS: 種別別 SLA サマリ（RESOURCE_TYPE / SLA_TARGET / AVG_AVAILABILITY / MET_COUNT / BREACHED_COUNT / NOT_EVALUATED_COUNT）
+    - COVERAGE_ROWS: 全リソース×全ソース（COVERAGE_ID / RESOURCE_NAME / SOURCE / COVERAGE_PURPOSE / REQUESTED_INTERVAL / COVERAGE_OBSERVED_INTERVALS / RETRIEVED_AT / RETRIEVAL_STATUS / COVERAGE_STATUS / RESULT_COUNT / GAPS_REASONS / COMPLETENESS_EVIDENCE）
+  SLA 目標値の出所（重要）: SLA_TARGET / RTO_TARGET / RPO_TARGET はシステム自身の入力目標であり Azure 公表 SLA ではない。入力が無ければ SLA_TARGET は「未入力（要指定）」、RTO_TARGET/RPO_TARGET は「—」。入力目標と十分な全期間可用性証拠の両方がある場合のみ SLA を評価し、その他は SLA_MET_LABEL「未評価」・SLA_MET_CLASS warn と SLA_REASON を表示する。RTO/RPO は目標値の表示のみ。
   空区域の扱い（重要・0 件でも <h2>/テーブルを残しフォールバック行を 1 行だけ出力）:
-    - AVAILABILITY_ROWS 0 件: <tr><td colspan="7" class="empty">該当なし（稼働率を取得できたリソースがありません）</td></tr>
-    - SLA_TYPE_ROWS 0 件: <tr><td colspan="5" class="empty">該当なし</td></tr>
-  「稼働率を取得できたリソースがない」場合、収集を実施し実際に 0 件のときのみ「該当なし」。Resource Health/メトリックが未構成・参照不可なら「確認不可（<capability> 未有効）」と明示する（capabilities と矛盾させない）。
+    - AVAILABILITY_ROWS 0 件: <tr><td colspan="10" class="empty">対象リソースなし（正典列挙で確認済み）</td></tr>
+    - SLA_TYPE_ROWS 0 件: <tr><td colspan="6" class="empty">対象リソースなし</td></tr>
+    - COVERAGE_ROWS 0 件: <tr><td colspan="8" class="empty">対象リソースなし</td></tr>
+  対象ありなら証拠不足のリソースも行を出す。null は「—（証拠不足）」、SLA は「未評価」と理由を表示する。SOURCE / COMPLETENESS_EVIDENCE に query・完全性根拠・limitations を含める。
 -->
 <html lang="ja">
 <head>
@@ -62,28 +64,28 @@
     <div><span class="k">対象期間</span>{{PERIOD_LABEL}}</div>
     <div><span class="k">対象スコープ</span>{{META_SCOPE}}</div>
   </div>
-  <p class="note">稼働率は Resource Health の availabilityStatuses・Azure Monitor の可用性メトリック・アクティビティログから対象期間を集計した<strong>目安</strong>。<strong>SLA 目標は、非機能要求グレードで定義した「構築中システム自身の SLA / 稼働率目標」（入力ファイル sla-targets.csv）</strong>であり、Azure サービスの公表 SLA ではない。目標が未入力のリソースは「未入力（要指定）」とし、達成判定は行わない。</p>
+  <p class="note">稼働率は連続性・分母を説明できる証拠がある範囲の<strong>目安</strong>。現在状態・履歴イベント 0 件は、期間中の停止なしを証明しない。<strong>SLA 目標はシステム自身の入力値（sla-targets.csv）</strong>で、Azure 公表 SLA ではない。目標または全期間の可用性証拠が不足すれば未評価。</p>
 
   <!-- SECTION: availability-method -->
   <h2>稼働率の算出方法</h2>
   <div style="background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:14px 18px;margin:6px 0 20px;font-size:13px">
     <p style="margin:0 0 8px">本レポートの稼働率は、対象期間の停止時間を差し引く<strong>時間ベースの概算（目安）</strong>です。厳密な SLA クレジット計算ではありません。</p>
     <ul style="margin:0;padding-left:20px">
-      <li><strong>算出式</strong>: 稼働率(%) =（期間の総分 − ダウンタイム分）÷ 期間の総分 × 100</li>
-      <li><strong>ダウンタイムの求め方</strong>: Resource Health（availabilityStatuses／アクティビティログ）で <code>Unavailable</code>・<code>Degraded</code> だった時間、または Azure Monitor の可用性メトリックが閾値を割った時間を合算する。リソース種別により算出方法が異なり、各行の「ダウンタイム / 算出方法」列に情報源と方法を記載する。</li>
-      <li><strong>総合可用性（概要ページのゲージ）</strong>: リソース別稼働率の平均。</li>
-      <li><strong>目標との突合</strong>: 稼働率 ≥ SLA 目標（<code>sla-targets.csv</code> の入力値）なら「達成」。目標が未入力のリソースは判定しない（Azure 公表 SLA では代替しない）。RTO/RPO は目標値の表示のみで実測はしない。</li>
-      <li><strong>限界</strong>: 情報源の粒度・保持期間に依存する概算。可用性メトリックを持たない種別など算出できない場合は「確認不可」と明示する。</li>
+      <li><strong>算出式</strong>: 稼働率(%) = 100 ×（1 − 証拠のある停止分 ÷ 証拠のある区間の総分）。停止区間は重複除外・対象区間へ切り詰め、分母は正数とする。欠測は正常/停止へ補完しない。</li>
+      <li><strong>全期間と部分観測</strong>: 全要求区間を裏付けた場合だけ全期間値を表示。部分区間のみなら全期間値は「—」、部分値・実観測区間・分母・停止分を別欄に表示する。Resource Health の現在状態や遷移記録だけから時間を逆算しない。要求成功率や接続数を時間稼働率とみなさない。</li>
+      <li><strong>総合可用性</strong>: 全対象リソースが全期間評価可能な場合のみ、その全期間値の算術平均。それ以外は「—（証拠不足）」。種別別平均も同じ条件を種別内で適用する。</li>
+      <li><strong>目標との突合</strong>: 入力目標があり、全期間証拠が十分な場合のみ全期間稼働率と比較する。部分値で SLA 判定しない。RTO/RPO は目標値のみ表示する。</li>
+      <li><strong>限界</strong>: アラート通常 30 日・Activity Log 標準 90 日保持は完全取得の証明ではない。ソース取得 full でも全障害を記録するとは限らず、可用性証拠 full とは別。保持切れ/権限/欠測は下表に記す。</li>
     </ul>
   </div>
 
   <!-- SECTION: availability-detail -->
   <h2>リソース別 稼働率 / SLA 達成状況</h2>
   <table>
-    <thead><tr><th>リソース名</th><th>種別</th><th class="num">稼働率(%)</th><th class="num">SLA 目標(%)（入力）</th><th class="num">復旧目標 RTO/RPO(分)</th><th>目標達成 判定</th><th>ダウンタイム / 算出方法</th></tr></thead>
+    <thead><tr><th>リソース名</th><th>種別</th><th class="num">全期間稼働率(%) / 証拠状態</th><th>観測範囲限定値 / 区間 / 分母・停止(分)</th><th>現在状態 / 取得時刻</th><th class="num">SLA 目標(%)（入力）</th><th class="num">復旧目標 RTO/RPO(分)</th><th>目標達成 判定 / 理由</th><th>全期間 分母・停止(分) / 算出方法</th><th>証跡 ID</th></tr></thead>
     <tbody>
       <!-- BEGIN AVAILABILITY_ROWS -->
-      <tr><td>{{RESOURCE_NAME}}</td><td>{{RESOURCE_TYPE}}</td><td class="num">{{AVAILABILITY_PCT}}</td><td class="num">{{SLA_TARGET}}</td><td class="num">{{RTO_TARGET}} / {{RPO_TARGET}}</td><td><span class="st {{SLA_MET_CLASS}}">{{SLA_MET_LABEL}}</span></td><td>{{DOWNTIME_MIN}} 分 / {{METHOD_NOTE}}</td></tr>
+      <tr><td>{{RESOURCE_NAME}}</td><td>{{RESOURCE_TYPE}}</td><td class="num">{{AVAILABILITY_PCT}} / {{EVIDENCE_STATUS}}</td><td>{{OBSERVED_AVAILABILITY}} / {{OBSERVED_INTERVALS}} / {{OBSERVED_DENOMINATOR_MIN}}・{{OBSERVED_DOWNTIME_MIN}}</td><td>{{CURRENT_STATE_NOTE}}</td><td class="num">{{SLA_TARGET}}</td><td class="num">{{RTO_TARGET}} / {{RPO_TARGET}}</td><td><span class="st {{SLA_MET_CLASS}}">{{SLA_MET_LABEL}}</span> {{SLA_REASON}}</td><td>{{DENOMINATOR_MIN}}・{{DOWNTIME_MIN}} / {{METHOD_NOTE}}</td><td>{{COVERAGE_IDS}}</td></tr>
       <!-- END AVAILABILITY_ROWS -->
     </tbody>
   </table>
@@ -91,17 +93,28 @@
   <!-- SECTION: sla-summary -->
   <h2>種別別 SLA サマリ</h2>
   <table>
-    <thead><tr><th>リソース種別</th><th class="num">SLA 目標(%)</th><th class="num">平均稼働率(%)</th><th class="num">達成</th><th class="num">未達</th></tr></thead>
+    <thead><tr><th>リソース種別</th><th class="num">SLA 目標(%)</th><th class="num">全期間平均稼働率(%)</th><th class="num">達成</th><th class="num">未達</th><th class="num">未評価</th></tr></thead>
     <tbody>
       <!-- BEGIN SLA_TYPE_ROWS -->
-      <tr><td>{{RESOURCE_TYPE}}</td><td class="num">{{SLA_TARGET}}</td><td class="num">{{AVG_AVAILABILITY}}</td><td class="num">{{MET_COUNT}}</td><td class="num">{{BREACHED_COUNT}}</td></tr>
+      <tr><td>{{RESOURCE_TYPE}}</td><td class="num">{{SLA_TARGET}}</td><td class="num">{{AVG_AVAILABILITY}}</td><td class="num">{{MET_COUNT}}</td><td class="num">{{BREACHED_COUNT}}</td><td class="num">{{NOT_EVALUATED_COUNT}}</td></tr>
       <!-- END SLA_TYPE_ROWS -->
     </tbody>
   </table>
   <p class="note">SLA 目標はシステム側の目標値（入力ファイル <code>sla-targets.csv</code>・非機能要求グレードで定義）。Azure 公表 SLA では代替しない。目標が未入力のリソースは「未入力（要指定）」表示で達成判定はしない。RTO/RPO など目標復旧水準も同入力ファイルで指定できる。</p>
 
+  <!-- SECTION: source-coverage -->
+  <h2 id="coverage">リソース別・ソース別の収集範囲と欠落</h2>
+  <table>
+    <thead><tr><th>証跡 ID / リソース</th><th>ソース / 目的</th><th>要求区間</th><th>実観測区間</th><th>取得時刻 / 成否</th><th>範囲状態 / 取得件数</th><th>欠落区間 / 理由</th><th>照会 / 完全性根拠 / 限界</th></tr></thead>
+    <tbody>
+      <!-- BEGIN COVERAGE_ROWS -->
+      <tr><td>{{COVERAGE_ID}} / {{RESOURCE_NAME}}</td><td>{{SOURCE}} / {{COVERAGE_PURPOSE}}</td><td>{{REQUESTED_INTERVAL}}</td><td>{{COVERAGE_OBSERVED_INTERVALS}}</td><td>{{RETRIEVED_AT}} / {{RETRIEVAL_STATUS}}</td><td>{{COVERAGE_STATUS}} / {{RESULT_COUNT}}</td><td>{{GAPS_REASONS}}</td><td>{{COMPLETENESS_EVIDENCE}}</td></tr>
+      <!-- END COVERAGE_ROWS -->
+    </tbody>
+  </table>
+
   <footer>
-    稼働率は対象期間（{{PERIOD_LABEL}}）の集計値で、情報源の粒度に依存する目安。SLA 目標はシステム側の入力値（sla-targets.csv）で Azure 公表 SLA ではない。本レポートはローカル限定（<code>.gitignore</code> 済み）。
+    対象期間（{{PERIOD_LABEL}}）の全期間値と観測範囲限定値を区別した目安。証拠不足は「—」、部分値で SLA は評価しない。SLA 目標はシステム側の入力値（sla-targets.csv）で Azure 公表 SLA ではない。本レポートはローカル限定（<code>.gitignore</code> 済み）。
   </footer>
 </main>
 </body>

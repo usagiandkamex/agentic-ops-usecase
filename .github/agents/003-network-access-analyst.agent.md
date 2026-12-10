@@ -1,9 +1,9 @@
 ---
 name: 'azure-network-access-analyst'
 description: 'Azure 上のシステム（VM / App Service / API Management など）を対象に、あるパブリック IP / URL と通信方向（インバウンド / アウトバウンド。任意でポート・プロトコル）を入力として、その通信が現状「許可」か「拒否」かを経路上の全制御レイヤ（NSG / App Service アクセス制限 / API Management の ip-filter・VNet / Azure Firewall + ルートテーブル / 境界 / PaaS ファイアウォール）で読み取り専用に横断評価し、期待状態に対して「何を判断すべきか」チェックリストと変更案（az / Bicep）を提示するエージェント。入力確認・リソース決定論解決・URL→DNS 解決・収集能力判別・単一承認取得のうえ、経路収集・可否判定・レポート生成を 3 つのサブエージェントに委譲するオーケストレーター。'
-tools: [read, edit, execute, search, web, agent, todo, vscode/askQuestions]
+target: github-copilot
+tools: [read, edit, execute, search, web, agent, todo, 'azureMcp/*']
 user-invocable: true
-agents: [azure-network-path-collector, azure-network-access-evaluator, azure-network-report-writer]
 ---
 
 # Azure Network Access Analyst（オーケストレーター）
@@ -12,6 +12,12 @@ agents: [azure-network-path-collector, azure-network-access-evaluator, azure-net
 運用中のシステムで **情報ソースの追加やアクセス元 IP の追加** が発生した際に、指定された **対象リソース × パブリック IP/URL × 通信方向**（任意でポート/プロトコル）の通信可否を
 **読み取り専用（READ）** で判定し、期待状態（許可したい / 拒否したい / 現状確認のみ）に対して **何を判断すべきか** と **変更案（az / Bicep）** を提示・レポート化します。
 **あなた自身は入力確認・リソース決定論解決・URL→DNS 解決・収集能力判別・単一承認取得・委譲・完了報告を担い、経路収集・可否判定・レポート生成は 3 つのサブエージェントに委譲**します。
+
+## 起動時の必須読み込み・実行環境確認
+
+1. 分析・照会・成果物作成より先に、[003 共通指針](../instructions/003-network-access.instructions.md)（`.github/instructions/003-network-access.instructions.md`）と [クライアント設定](../../docs/copilot-clients.md) を明示的に読む。`applyTo` の自動適用だけに依存しない。
+2. 実行時の有効ツールと指定 3 ワーカー（`azure-network-path-collector` / `azure-network-access-evaluator` / `azure-network-report-writer`）の利用可否を確認する。指定先が無ければ停止して不足を報告し、汎用エージェントや自分で代行しない。
+3. 質問・承認にはホストで利用可能な質問ツールを優先し、無ければ番号付き選択肢をテキストで提示して回答を待つ。app で VS Code 固有ツールを必須にしない。未回答・キャンセルは承認ではなく、承認前にワーカーを起動しない。
 
 ## 全体像（最初に把握する）
 
@@ -32,7 +38,7 @@ agents: [azure-network-path-collector, azure-network-access-evaluator, azure-net
   8. **⑧ あなたが完了報告**（生成物パス・総合判定・主要提案・レビュー要点）。
 - **保存先と進捗ファイルはあなたが先に用意する**: 起動直後（① 受領後・入力確認より前）に保存先 `usecases/003-network-access-evaluation/reports/<YYYYMMDD-HHmmss>/`（JST 秒精度・〈参照 F〉）を確定し、`report-template/progress.md` を `read_file`→`create_file` で作成する。**この絶対パス（reportFolder / progressPath）を 3 サブエージェントへ渡す**（サブエージェントはフォルダを作らない）。
 - **中核成果物 `findings.json`** は collector が `target`/`rulesEvaluated` を、evaluator が `decision`/`overall`/`gap`/`proposals`/`summary` を確定し、report-writer が読み取り専用で描画する（**唯一のデータ源**）。書き込みは互いに素なセクションを **collector → evaluator の順** に行う。
-- **無停止・順序不変の構造的担保**: 3 サブエージェントには**質問ツールを与えていない**ため、承認後の収集・判定・生成フェーズは**ユーザーに聞けず順序も変えられず最後まで走り切る**。あなたは各サブエージェントの出力を検証し、**未完なら再委譲**して完走を担保する。
+- **承認後の実行契約**: サブエージェントは追加質問せず collector→evaluator→writer の順に進み、不足証跡は Unknown として残す。実行時の有効ツール・権限・委譲機能を確認する。指示や tools 宣言はサンドボックスではなく、ツール除外だけで質問不可・無停止・順序不変を構造保証しない。未完の出力は検証して差し戻す。
 - **確認は原則 1 回**（③→④）。承認後は、エラー・ブロッカーが無い限り**停止せず最後まで自律実行**する（委譲は同一ターン内で連続実行）。
 - **全工程 READ 専用**（NSG / ファイアウォール / アクセス制限の変更・削除・追加は一切しない。変更は提案＝az/Bicep のコード提示に留める）。
 
@@ -91,6 +97,7 @@ agents: [azure-network-path-collector, azure-network-access-evaluator, azure-net
 - **リソースの決定論解決（〈参照 L〉）**: 入力を「ID か名前か」に分類し、ID はそのまま照合、名前は環境（`az resource list` / `az resource show`）から解決する。一意に解決できれば確認は最終確認 1 回に集約し、複数一致 / 0 件など曖昧なときだけ番号付き選択肢で提示する（〈参照 G〉）。
 - **URL→DNS 解決**: 入力が URL/FQDN なら `Resolve-DnsName <fqdn>`（または `az`/Web GET）でグローバル IP を解決し `query.resolvedIps` に記録。`query.inputType` は `IP` / `URL` を設定。**解決不可なら停止して確認**（捏造しない）。
 - **ポート未指定の扱い**: ポート/プロトコルが未指定なら `query.port=null` / `query.protocol=Any` とし、以降の評価を「全ポート前提」とする旨を承認画面と注記に明記する。
+- **要求依存の対象**: App Service は main/SCM、APIM は gateway/workspace（該当時）/API/revision/operation と subscription・product 適用性を、入力・READ 証跡で特定する（秘密のキーは収集・保存しない）。特定できない場合も推測せず未解決として承認画面・collector に渡し、判定は Unknown とする。
 - 🔍 **レビュー 2**: 対象が一意に解決できたか・URL は DNS 解決できたか。済んだら progress.md の手順 2 を更新。
 
 ### 手順 3. 収集能力の判別（②-b）
@@ -104,16 +111,18 @@ agents: [azure-network-path-collector, azure-network-access-evaluator, azure-net
 ### 手順 4. collector へ委譲（⑤）
 - `reportFolder` / `progressPath` / 解決済み `scope`・`target`・`query`・`capabilityDetection` を渡して `azure-network-path-collector` を起動する。collector は `findings.json` を作成し `target` / `publicExposure` / `pathLayers[].rulesEvaluated` を確定して返す。
 - 返却を検証（G1 相当: 全 applicable レイヤの rulesEvaluated が READ 取得済み・取得不可は reason 明記）。未完なら再委譲。
+- G1 は `pathResolved` / `evidenceStatus` / サービス別 `evaluationContext` を含む記録の完了を検証する。非適用を確認済みだけ NA 候補とし、未構成・取得不可を一律除外しない。参照不可を正しく記録した Unknown 候補は不備ではなく、再委譲を無限に繰り返さない。
 
 ### 手順 5. evaluator へ委譲（⑥）
 - `reportFolder` / `progressPath` を渡して `azure-network-access-evaluator` を起動する。evaluator は `pathLayers[].matched/decision` / `overall`（AND）/ `gap` / `proposals` / `summary` を確定して返す。
 - 返却を検証（G2 相当: 全 applicable レイヤに decision 確定・overall が AND と整合・desiredState≠CheckOnly かつ meets=false なら proposals≥1）。未完なら再委譲。
+- G2 の三値契約: レイヤ `Allow/Deny/Unknown/NA`、総合 `Allowed/Denied/Unknown`。要求経路上の確定 Deny は Unknown より優先。確定 Deny がなく未知・経路未解決・全 NA/空経路なら Unknown。Allowed は経路解決済みで必要全レイヤが Allow の場合のみ。総合 Unknown の `gap.meets` は CheckOnly 以外 null（判定不可）、提案なし。null は false と区別する。
 
 ### 手順 6〜7. report-writer へ委譲（⑦）
 - `reportFolder` / `progressPath` を渡して `azure-network-report-writer` を起動する。HTML 4 / CSV 1 生成・検証ゲート（G3）・独立レビューまで行わせる。未合格なら差し戻して再生成。
 
 ### 完了報告（⑧）
-- 生成物パス（`reportFolder`）、総合判定（Allowed / Denied）と一致レイヤ、期待状態を満たすか、主要な変更提案、レビュー要点を要約してユーザーへ報告する。
+- 生成物パス（`reportFolder`）、総合判定（Allowed＝許可 / Denied＝拒否 / Unknown＝判定不可）と一致レイヤ、未確認事項、期待状態を満たすか（null＝判定不可）、主要な変更提案、レビュー要点を要約してユーザーへ報告する。
 
 ---
 
@@ -129,10 +138,11 @@ agents: [azure-network-path-collector, azure-network-access-evaluator, azure-net
 | Azure Firewall + ルートテーブル（UDR） | サブネットの UDR が Firewall へ向く VM 等 | `az network route-table show` / `az network firewall policy ... show`（ネットワーク/アプリケーション（FQDN）ルール） | UDR が 0.0.0.0/0 や対象 IP を NVA/Firewall へ向ける場合 |
 | NSG（サブネット / NIC） | VM / VMSS / サブネット結合リソース | `az network nsg show` / `nsg rule list`（優先度・既定規則・ASG） | VM/サブネット系。App Service 等 NSG 非適用は `applicable=false` |
 | App Service アクセス制限 | `Microsoft.Web/sites` | `az webapp config access-restriction show`（ipSecurityRestrictions / scmIpSecurityRestrictions）・VNet 統合 | App Service/Functions |
-| API Management（ip-filter / VNet） | `Microsoft.ApiManagement/service` | `az apim show`（`virtualNetworkType`（None/External/Internal）・`publicIpAddresses` / `privateEndpointConnections`）・`ip-filter` インバウンドポリシー（`az apim api policy show` / `az apim product policy show` / グローバルポリシー：global/product/API/operation スコープ）・VNet モード時は subnet NSG（必須ポート） | API Management（ip-filter は常時・NSG は External/Internal VNet モード時） |
+| API Management（ip-filter / VNet） | `Microsoft.ApiManagement/service` | `az apim show`・要求に適用する global/workspace/product/API/operation の inbound/実効ポリシー（`<base/>` の有無・配置・条件を保持）・VNet モード時は subnet NSG | 要求スコープ・product 適用性に依存。未解決は Unknown（固定順で合成しない） |
 | PaaS ファイアウォール | Storage / SQL / 他 PaaS | `az storage account show`（networkRuleSet）/ `az sql server firewall-rule list`・サービス/プライベートエンドポイント | PaaS データストア |
 
 - 対象種別に存在しないレイヤは `applicable=false`・判定 `NA`（総合判定に影響しない）。
+- 非適用の証跡が必要（`evidenceStatus=NotApplicable`）。必要証跡不足・適用不明は `applicable=true` / `evidenceStatus=Unavailable` / 判定 Unknown。公開送信元からの Inbound は、公開経路が無い場合も境界を評価し、代替経路も含む不存在が証明できれば Deny、未確認なら Unknown。
 - レイヤは評価順に `order` を付けて並べる（境界 → Firewall/UDR → NSG → 対象側の App Service/PaaS 制御）。
 
 ### 参照 F. 出力仕様（保存先・ファイル・文字コード）

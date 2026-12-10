@@ -2,7 +2,7 @@
 
 Azure リタイア情報レポートの**決定論的な処理**（列挙・完全性照合・重複候補のグループ化・バッチ化・シャード検証・再委譲計画・統合・影響度判定・集計・HTML / CSV 描画・検証ゲート・進捗管理）を行う、レビュー済みの CLI です。
 
-- **Python 3.9 以上・標準ライブラリのみ**（`pip install` 不要）。
+- **サポート中の Python（3.11 以上を推奨）・標準ライブラリのみ**（`pip install` 不要）。3.9 / 3.10 は [Python 公式サポート終了](https://devguide.python.org/versions/#unsupported-versions) のため新規利用は推奨しない。既存互換性を理由なく削除するコード変更は行わない。
 - エージェントは**このツールのサブコマンドだけ**を実行する。新しいスクリプトやインラインコードを書かない・実行しない（[instructions](../../../.github/instructions/005-retirement-report.instructions.md)）。
 - LLM が担うのは判断だけ（収集範囲の承認・本文からの抽出・同一対象の判定・総評・独立レビュー）。
 
@@ -50,7 +50,7 @@ python usecases/005-azure-retirement-report/tools/retirement_tool.py <サブコ�
 - MRC MCP が `利用可`（`init --mrc-mcp available`）: ワーカーが MRC MCP で本文を取得する（`fetchedVia="MRC MCP"`）。
 - MRC MCP が `不可`: ワーカーはネットワークにアクセスしない。`next-wave` が各投稿の本文を公開 API（`GET .../api/v2/azure/<id>`）から取得し、テキストに変換（`<script>` / `<style>` を除去・リンクは許可リストを満たすものだけ `[URL]` で残す・メールアドレス / SafeLinks を伏字化・40,000 文字上限）して入力ファイルの `notices[].body` に入れる（`bodySource="ReleaseCommunicationsApi"`）。`dispatch[].workerAgent` は **`azure-retirement-summarizer-offline`**（`tools: [read, edit]`・Web / MCP / 端末なし）で、オーケストレーターはこのエージェントを起動する。ワーカーはそれだけを本文として抽出し（`fetchedVia="ReleaseCommunicationsApi"`・`learnMcp="notUsed"`）、`body.fetchError` のある投稿は `failedNoticeIds` に入れる（通常の再委譲の対象）。`next-wave` は本文の出所（`bodySource`）・事前取得に失敗した投稿 ID・**入力ファイルの SHA-256** をバッチの state に記録し、`check-shards` はシャードをそれと照合する（下の正規化ルール参照）。
 - **API だけを情報源とする境界の担保**（プロンプトの指示に依存しない）:
-  - ワーカーのツール構成にネットワーク手段（Web・MRC / Learn MCP・端末）が無い。
+  - ワーカーの実効ツールを両クライアントで確認し、`read` / `edit` 以外（Web・MRC / Learn MCP・端末・委譲等）が有効または確認不能なら本文の処理前に停止する。`tools: [read, edit]` や非表示指定だけでホストによる制限を保証しない（[共通設定](../../../docs/copilot-clients.md)）。
   - 入力ファイル（取得済み本文）が起動後に改変されていたら、そのバッチの全投稿を `malformedInput`（再委譲）にする。
   - `source=availability` の既知のリタイア日は、`next-wave` が取得した `body.availabilities` から求めた月（`availabilityMonth` と同じ規則）と一致する `precision=month` の日付だけを残し、それ以外は `unknown` にする（警告を記録）。
   - 既知のリタイア日（`source=description`）・`"true"` / `"false"` のフラグ・`sameEventAs` の根拠（`evidence`）は、取得済み本文（タイトル＋本文）に含まれることを照合する（Unicode 正規化・大文字小文字・記号を無視した部分一致。英数字 8 文字以上）。見つからなければ日付・フラグは `unknown` に、`sameEventAs` は統合候補から外す（警告を記録）。
@@ -137,4 +137,5 @@ python -m unittest discover -s usecases/005-azure-retirement-report/tools/tests 
 ```
 
 - テストは合成データのみを使い、ネットワークを使わない（公開 API と Learn 検索 API をフェイクに差し替える。待機も差し替える）。テスト用の実行フォルダは `reports/` 配下に作って終了時に削除する。
+- 推奨環境を更新する場合は、利用可能なサポート中の Python で既存テストを実行し、実施した版と未検証の版を PR に記載する。推奨範囲全体での動作実証と混同しない。
 - テンプレート（`index.html`）のロジック用 `<script>` を変更したら、CSP の `sha256-…` を更新する（検証ゲート 4c が不一致を検出する）。

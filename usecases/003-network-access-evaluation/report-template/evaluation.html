@@ -3,7 +3,7 @@
   evaluation.html テンプレート（ユースケース 003）— 経路レイヤ別の評価（各レイヤの適用可否・判定・一致規則、および評価した規則の明細）。
   区域: LAYER_ROWS（レイヤ別サマリ: 順序 / レイヤ / 制御 / 適用 / 判定 / 一致規則 / 根拠 / 情報源）、
        RULE_ROWS（評価した規則の明細: レイヤ / 規則名 / 優先度 / 方向 / アクション / プロトコル / 送信元 or 宛先 / ポート範囲 / 一致）。
-  一致（matched）列は「はい」/「いいえ」で表す。判定 pill は class="pill dec-Allow|dec-Deny|dec-NA"。
+  一致（matched）列は true=「はい」/false=「いいえ」/null=「確認不可」。判定 pill は dec-Allow/dec-Deny/dec-Unknown/dec-NA。DECISION_LABEL は日本語＋enum。
   空セクションの扱い（重要）: 区域が 0 件でも <h2> やテーブルを削除しない。tbody を空にせず、下記フォールバック行を 1 行だけ出力してセクションを残す。
     - LAYER_ROWS 0 件（通常は発生しない・防御的）: <tr><td colspan="8" class="empty">該当なし</td></tr>
     - RULE_ROWS 0 件（規則を取得できない・確認不可）: <tr><td colspan="9" class="empty">確認不可（規則を READ 取得できませんでした）</td></tr>
@@ -35,7 +35,7 @@
   th{background:#f3f2f1;font-weight:600;color:var(--sub)}
   tr:last-child td{border-bottom:none}
   .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;color:#fff}
-  .dec-Allow{background:var(--good)}.dec-Deny{background:var(--bad)}.dec-NA{background:var(--sub)}
+  .dec-Allow{background:var(--good)}.dec-Deny{background:var(--bad)}.dec-Unknown{background:var(--warn);color:var(--tx)}.dec-NA{background:var(--sub)}
   a{color:var(--blue)}
   .note{color:var(--sub);font-size:12px;margin:4px 0 16px}
   td.empty{text-align:center;color:var(--sub);font-style:italic}
@@ -55,12 +55,12 @@
 
   <!-- SECTION: layer-summary -->
   <h2>レイヤ別の適用可否・判定（送信元側→対象側）</h2>
-  <p class="note">各レイヤで入力（IP / 方向 / ポート）に一致する規則を優先度順に評価し、最初に一致した規則で許可 / 拒否を確定。適用外（対象リソースに存在しない制御）は判定「NA」。</p>
+  <p class="note">各制御の優先度・既定動作・適用条件で評価する（APIM は要求に対する実効ポリシーと継承順）。非適用を確認済みなら「対象外（NA）」、必要証跡・条件・経路が未解決なら「判定不可（Unknown）」。App Service は main/SCM 別に明示 default を優先し、未設定時は規則が 1 件以上で暗黙拒否・0 件で暗黙許可。</p>
   <table>
     <thead><tr><th>順序</th><th>レイヤ</th><th>制御</th><th>適用</th><th>判定</th><th>一致規則</th><th>根拠</th><th>情報源</th></tr></thead>
     <tbody>
       <!-- BEGIN LAYER_ROWS -->
-      <tr><td>{{ORDER}}</td><td>{{LAYER}}</td><td>{{CONTROL}}</td><td>{{APPLICABLE}}</td><td><span class="pill dec-{{DECISION}}">{{DECISION}}</span></td><td>{{MATCHED_RULE}}</td><td>{{REASON}}</td><td>{{SOURCE}}</td></tr>
+      <tr><td>{{ORDER}}</td><td>{{LAYER}}</td><td>{{CONTROL}}</td><td>{{APPLICABLE}}</td><td><span class="pill dec-{{DECISION}}">{{DECISION_LABEL}}</span></td><td>{{MATCHED_RULE}}</td><td>{{REASON}}</td><td>{{SOURCE}}</td></tr>
       <!-- END LAYER_ROWS -->
     </tbody>
   </table>

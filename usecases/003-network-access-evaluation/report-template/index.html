@@ -10,11 +10,11 @@
   - 出力に {{...}} や BEGIN/END マーカー、この先頭コメントを残さないこと。
   トークン: META_DATETIME(JST) / META_SCOPE / TENANT_ID / SUBSCRIPTION_NAME / SUBSCRIPTION_ID / RESOURCE_GROUP / COLLECTION_METHOD
            TARGET_NAME / TARGET_TYPE / TARGET_RG / ENDPOINT_INPUT / INPUT_TYPE / RESOLVED_IPS / DIRECTION / PORT / PROTOCOL / DESIRED_STATE
-           OVERALL_DECISION(Allowed|Denied) / OVERALL_MATCHED_LAYER / OVERALL_REASON
+           OVERALL_DECISION(Allowed|Denied|Unknown) / OVERALL_DECISION_LABEL / DECISION_LABEL / OVERALL_MATCHED_LAYER / OVERALL_REASON
            LAYER_COUNT / DENY_LAYER_COUNT / PROPOSAL_COUNT / MEETS_DESIRED
            CAP_NSG / CAP_FIREWALL / CAP_APPSVC / CAP_APIM / CAP_PAAS / CAP_ROUTE
   区域: PATH_SUMMARY_ROWS（レイヤ別の順序・判定）、TOP_PROPOSAL_ROWS（主な変更提案・抜粋）
-  総合判定バッジは class="verdict v-Allowed" または "verdict v-Denied" を OVERALL_DECISION に一致させる。
+  総合判定バッジは v-Allowed/v-Denied/v-Unknown を enum に一致させ、表示ラベルは許可/拒否/判定不可を併記する。MEETS_DESIRED=null は「判定不可」。
   ポート未指定時（PORT が「全ポート」）は、評価が全ポート前提である旨が <p class="note"> に残るようにする。
   空区域の扱い（重要）: 区域が 0 件でも <h2>・テーブルを削除しない。tbody を空にせず、下記フォールバック行を 1 行だけ出力する。
     - PATH_SUMMARY_ROWS 0 件（通常は発生しない・防御的）: <tr><td colspan="4" class="empty">該当なし</td></tr>
@@ -45,7 +45,7 @@
   .card .n{font-size:26px;font-weight:700;line-height:1}
   .card .l{font-size:12px;color:var(--sub);margin-top:4px}
   .verdict{display:inline-block;padding:6px 16px;border-radius:8px;font-size:18px;font-weight:700;color:#fff}
-  .verdict.v-Allowed{background:var(--good)}.verdict.v-Denied{background:var(--bad)}
+  .verdict.v-Allowed{background:var(--good)}.verdict.v-Denied{background:var(--bad)}.verdict.v-Unknown{background:var(--warn);color:var(--tx)}
   .verdictbox{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:16px 20px;margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
   .verdictbox .detail{font-size:13px;color:var(--sub)}
   table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--bd);border-radius:8px;overflow:hidden;margin:6px 0 20px;font-size:13px}
@@ -53,7 +53,7 @@
   th{background:#f3f2f1;font-weight:600;color:var(--sub)}
   tr:last-child td{border-bottom:none}
   .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;color:#fff}
-  .dec-Allow{background:var(--good)}.dec-Deny{background:var(--bad)}.dec-NA{background:var(--sub)}
+  .dec-Allow{background:var(--good)}.dec-Deny{background:var(--bad)}.dec-Unknown{background:var(--warn);color:var(--tx)}.dec-NA{background:var(--sub)}
   a{color:var(--blue)}
   .note{color:var(--sub);font-size:12px;margin:4px 0 16px}
   td.empty{text-align:center;color:var(--sub);font-style:italic}
@@ -98,7 +98,7 @@
   <!-- SECTION: verdict -->
   <h2>総合判定</h2>
   <div class="verdictbox">
-    <span class="verdict v-{{OVERALL_DECISION}}">{{OVERALL_DECISION}}</span>
+    <span class="verdict v-{{OVERALL_DECISION}}">{{OVERALL_DECISION_LABEL}}</span>
     <div class="detail">一致レイヤ: {{OVERALL_MATCHED_LAYER}}<br>根拠: {{OVERALL_REASON}}</div>
   </div>
   <div class="cards">
@@ -115,11 +115,11 @@
     <thead><tr><th>順序</th><th>レイヤ</th><th>判定</th><th>一致規則 / 根拠</th></tr></thead>
     <tbody>
       <!-- BEGIN PATH_SUMMARY_ROWS -->
-      <tr><td>{{ORDER}}</td><td>{{LAYER}}</td><td><span class="pill dec-{{DECISION}}">{{DECISION}}</span></td><td>{{MATCHED_AND_REASON}}</td></tr>
+      <tr><td>{{ORDER}}</td><td>{{LAYER}}</td><td><span class="pill dec-{{DECISION}}">{{DECISION_LABEL}}</span></td><td>{{MATCHED_AND_REASON}}</td></tr>
       <!-- END PATH_SUMMARY_ROWS -->
     </tbody>
   </table>
-  <p class="note">総合判定は全レイヤの AND（いずれかのレイヤが拒否なら「拒否」、全レイヤ許可で「許可」）。詳細は <a href="evaluation.html">経路評価</a>を参照。</p>
+  <p class="note">要求経路上の確定拒否があれば「拒否」。確定拒否が無く、必要証跡不足・経路未解決・全 NA/空経路なら「判定不可（Unknown）」。経路解決済みで必要な全レイヤの許可を確認した場合のみ「許可」。NA は非適用確認済みであり Unknown とは異なる。詳細は <a href="evaluation.html">経路評価</a>を参照。</p>
 
   <!-- SECTION: top-proposal -->
   <h2>主な変更提案（抜粋）</h2>

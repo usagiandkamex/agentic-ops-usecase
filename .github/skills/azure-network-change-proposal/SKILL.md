@@ -1,14 +1,17 @@
 ---
 name: 'azure-network-change-proposal'
 description: '通信可否の判定結果を踏まえ、期待状態（許可したい / 拒否したい）を実現するために「何を判断すべきか」のチェックリストと、担当レイヤ別の変更案（az / Bicep）を読み取り専用で提示する。'
-agent: 'azure-network-access-analyst'
 ---
+
+## 起動と委譲
+
+VS Code（Copilot ハーネス）と GitHub Copilot app 用の入口。`azure-network-access-analyst` を選択済みならこの本文をそのまま実行する。それ以外は `agent` の委譲ツールで同エージェントに利用者の入力と以下の本文を渡す。見つからなければ代行せず停止し、利用者に同エージェントでの開始を案内する。承認前は入力・対象解決・DNS・能力判別だけを行い、経路収集・判定・提案を開始しない。委譲前には質問せず、承認は Orchestrator が取得する。
 
 # 変更提案（Network Change Proposal）
 
 通信可否の判定結果（`findings.json` の `overall` / `pathLayers[]`）を踏まえ、期待状態（許可したい=Allow / 拒否したい=Deny）を実現するために
 **「何を判断すべきか」** の考慮事項チェックリストと、担当レイヤ別の **変更案（az / Bicep）** を **READ 専用**で提示する。
-**構成変更は提案（コード提示）に留め、実行しない**。共通ルール・提案指針はエージェント定義 [003-network-access-analyst.agent.md](../agents/003-network-access-analyst.agent.md) に従う。
+**構成変更は提案（コード提示）に留め、実行しない**。共通ルール・提案指針はエージェント定義 [003-network-access-analyst.agent.md](../../agents/003-network-access-analyst.agent.md) に従う。
 
 ## このプロンプトの位置づけ
 
@@ -20,7 +23,7 @@ agent: 'azure-network-access-analyst'
 
 **本プロンプトのバインド先はオーケストレーター `azure-network-access-analyst`**。提案の実処理（gap / proposals 確定）は
 **evaluator（`azure-network-access-evaluator`）へ委譲**する（オーケストレーターは自分で判定・提案を実行しない）。
-提案指針の正典は [003-network-access-evaluator.agent.md](../agents/003-network-access-evaluator.agent.md)〈参照 P〉。
+提案指針の正典は [003-network-access-evaluator.agent.md](../../agents/003-network-access-evaluator.agent.md)〈参照 P〉。
 
 ## 提案の原則
 
@@ -31,6 +34,6 @@ agent: 'azure-network-access-analyst'
 
 ## 出力（`findings.json`）
 
-- `gap`: `desiredState` / `meets`(bool) / `responsibleLayers[]`。
+- `gap`: `desiredState` / `meets`(bool または判定不可時 null) / `responsibleLayers[]`。`overall.decision=Unknown` では期待状態を満たすか断定せず、不足証跡の取得を先に案内し、推測した変更コマンドを作らない。
 - `proposals[]`: `layer` / `considerations[]` / `changeSummary` / `azCli` / `bicep` / `tradeoff` / `reference`。
 - **セクション保持**: 期待状態を満たす、または `CheckOnly` のときは提案なし（`proposal.html` はフォールバック表示でセクションを残す）。

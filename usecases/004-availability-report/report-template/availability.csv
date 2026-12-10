@@ -1,2 +1,2 @@
-resourceName,resourceType,period,availabilityPct,slaTarget,slaTargetSource,rtoTargetMinutes,rpoTargetMinutes,slaMet,downtimeMinutes,method,source,note
+resourceId,resourceName,resourceType,period,requestedStart,requestedEnd,availabilityPct,evidenceStatus,denominatorMinutes,downtimeMinutes,observedAvailabilityPct,observedDenominatorMinutes,observedDowntimeMinutes,observedIntervals,currentState,currentStateAt,slaTarget,slaTargetSource,rtoTargetMinutes,rpoTargetMinutes,slaEvaluation,slaMet,slaReason,coverageIds,sourceCoverage,method,source,note
 {{AVAILABILITY_ROWS}}

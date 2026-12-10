@@ -26,15 +26,15 @@
 
 ## 📁 ディレクトリ構成
 
-VS Code がエージェント/プロンプト/インストラクションを自動検出するのは
-`.github/{agents,prompts,instructions}/` のみです。そのため、実体ファイルは
-`.github/` 配下に置き、ユースケースごとに `<NNN>-` の番号プレフィックスで束ねます。
+VS Code（Copilot ハーネス）と GitHub Copilot app で共有する実体は
+`.github/{agents,skills,instructions}/` に置きます。エージェントとインストラクションは
+ユースケースごとに `<NNN>-` の番号プレフィックスで束ね、スキルは `name` とディレクトリ名を一致させます。
 `usecases/<NNN>-<name>/README.md` はドキュメント（索引）として実体ファイルへリンクします。
 
 ```text
 .github/
-  agents/       <NNN>-*.agent.md          カスタムエージェント(旧チャットモード)
-  prompts/      <NNN>-*.prompt.md         プロンプトファイル
+  agents/       <NNN>-*.agent.md          カスタムエージェント
+  skills/       <name>/SKILL.md           スラッシュコマンドの入口
   instructions/ <NNN>-*.instructions.md   インストラクション
 docs/                                     共通ドキュメント・テンプレート
 usecases/<NNN>-<usecase-name>/
@@ -45,9 +45,11 @@ usecases/<NNN>-<usecase-name>/
 
 1. 未使用の番号（例: `002`）を決める。
 2. [docs/usecase-template.md](docs/usecase-template.md) をコピーして `usecases/<NNN>-<usecase-name>/README.md` を作成する。
-3. エージェント/プロンプト/インストラクションを `.github/{agents,prompts,instructions}/` に `<NNN>-` 付きで追加する。
+3. エージェント / スキル / インストラクションを上記の規則で追加する。`target: github-copilot` と共通ツール別名を使い、エディター拡張機能専用ツールを必須にしない。スキルでは対象エージェントへの委譲と承認条件を明記する。
 4. ルートの [README.md](README.md) の「ユースケース一覧」に項目を追記する。
 5. コミット前に機密情報が含まれていないか確認する（下記チェックを推奨）。
+
+MCP はルート `.mcp.json` の `mcpServers` で共有し、個人設定との二重登録を避けてください。両クライアントの discovery・ツール制限・承認の確認は [受け入れ確認](docs/copilot-clients.md#受け入れ確認) に従い、未実施の項目を合格扱いしないでください。
 
 ```powershell
 # 実 GUID が含まれていないかの簡易チェック (PowerShell)
