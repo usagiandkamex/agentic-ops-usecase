@@ -28,6 +28,7 @@ Public リポジトリのため、実 ID / リソース名 / 個人情報は書�
 - [必要なツール・権限・環境。例: Azure サブスクリプションへの Reader 権限]
 - [利用する MCP / CLI など。例: Azure MCP、Azure CLI (`az`)]
 - VS Code（Copilot ハーネス）または GitHub Copilot app。[共通設定と受け入れ確認](copilot-clients.md)に従う。
+  <!-- 雛形を usecases/<NNN>-<usecase-name>/README.md にコピーした後、上記リンク先を ../../docs/copilot-clients.md に変更し、このコメントを削除してください。 -->
 
 ## 利用するエージェント
 
