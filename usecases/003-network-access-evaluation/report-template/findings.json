@@ -1,6 +1,6 @@
 {
   "//": "ネットワークアクセス可否評価 findings.json テンプレート（ユースケース 003）。collector が target/pathLayers[].rulesEvaluated を確定し、evaluator が pathLayers[].decision/matched・overall・gap・proposals・summary を確定する。report-writer は読み取り専用でこの実データから HTML/CSV を生成する。{{TOKEN}} は実値へ置換し、配列は実データ数だけ要素を複製する（このコメントキー \"//\" と \"_example\" は出力から削除する）。",
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "usecase": "003-network-access-evaluation",
   "metadata": {
     "generatedAt": "{{META_DATETIME}}",
@@ -19,11 +19,12 @@
     "resourceGroup": "{{TARGET_RG}}",
     "location": "{{TARGET_LOCATION}}",
     "publicExposure": {
-      "hasPublicIp": false,
+      "verified": false,
+      "hasPublicIp": null,
       "publicIps": [],
-      "frontDoor": false,
-      "appGateway": false,
-      "loadBalancer": false,
+      "frontDoor": null,
+      "appGateway": null,
+      "loadBalancer": null,
       "notes": "{{EXPOSURE_NOTES}}"
     }
   },
@@ -46,13 +47,16 @@
     "paasFirewall": "対象外",
     "routeTable": "未構成"
   },
+  "pathResolved": false,
   "pathLayers": [
     {
-      "_example": "collector が rulesEvaluated までを確定、evaluator が matched/decision/reason を確定する。layer は評価順（送信元側→対象側）に並べる。",
+      "_example": "collector が rulesEvaluated・evidenceStatus（Complete/Unavailable/NotApplicable）・evaluationContext まで確定。evaluator が matched/decision/reason と規則の matched のみ更新。decision は Allow/Deny/Unknown/NA。非適用を確認済みの場合のみ applicable=false・NotApplicable・NA。evaluationContext のサービス別必須項目は README 参照。",
       "order": 1,
       "layer": "NSG(subnet)",
       "control": "{{LAYER_CONTROL}}",
       "applicable": true,
+      "evidenceStatus": "Unavailable",
+      "evaluationContext": {},
       "rulesEvaluated": [
         {
           "name": "{{RULE_NAME}}",
@@ -62,18 +66,18 @@
           "protocol": "Tcp",
           "sourceOrDestination": "{{SOURCE_OR_DEST}}",
           "portRange": "443",
-          "matched": false
+          "matched": null
         }
       ],
-      "matched": { "rule": "{{MATCHED_RULE}}", "action": "Deny", "priority": 65500 },
-      "decision": "Deny",
+      "matched": null,
+      "decision": null,
       "reason": "{{LAYER_REASON}}",
       "source": "{{LAYER_SOURCE}}"
     }
   ],
   "overall": {
-    "decision": "Denied",
-    "matchedLayer": "{{OVERALL_MATCHED_LAYER}}",
+    "decision": "Unknown",
+    "matchedLayer": null,
     "reason": "{{OVERALL_REASON}}"
   },
   "gap": {
@@ -98,9 +102,10 @@
   ],
   "consistencyChecks": [],
   "summary": {
-    "overallDecision": "Denied",
+    "overallDecision": "Unknown",
     "layerCount": 0,
     "denyLayerCount": 0,
+    "unknownLayerCount": 0,
     "proposalCount": 0,
     "meetsDesired": true
   }

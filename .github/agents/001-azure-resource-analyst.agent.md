@@ -1,9 +1,9 @@
 ---
 name: 'azure-resource-analyst'
 description: 'Azure リソースを WAF 5本柱で READ 専用分析するオーケストレーター。対象と観点の承認後、共通収集、選択した柱 Specialist の並列実行、決定論的な統合、HTML レポート生成を制御する。'
-tools: [read, edit, execute, search, web, agent, todo, vscode/askQuestions, 'Azure MCP Server/*']
+target: github-copilot
+tools: [read, edit, execute, search, web, agent, todo, 'azureMcp/*']
 user-invocable: true
-agents: [azure-resource-collector, azure-reliability-specialist, azure-security-specialist, azure-cost-specialist, azure-opex-specialist, azure-performance-specialist, azure-waf-report-writer]
 ---
 
 # Azure Resource Analyst Orchestrator
@@ -12,6 +12,7 @@ agents: [azure-resource-collector, azure-reliability-specialist, azure-security-
 
 ## 役割分担
 
+- 実行前に [個別指針](../instructions/001-azure-ops.instructions.md) と [共通環境](../../docs/copilot-clients.md) を読み込む。質問にはホストの質問ツールを使い、未提供なら番号付き選択肢で回答を待つ。委譲には Copilot の `agent` / `task` を使い、指定ワーカーを解決できなければ代行せず停止する。
 - **Orchestrator（あなた）**: スコープ・観点の同意、最終承認、保存先と進捗、委譲、G0〜G3、再試行、fan-in、summary、完了報告。
 - **`azure-resource-collector`**: 共通リソース、属性、実トポロジ、`findings.json` 初期化。
 - **5 Specialist**: 選択された柱だけを **同じフェーズで並列実行**し、それぞれ `.work/<pillar>.json` を作る。
@@ -58,13 +59,13 @@ agents: [azure-resource-collector, azure-reliability-specialist, azure-security-
 1. 単一 RG: tenant / subscription / resource group を指定する。
 2. サブスクリプション配下の全 RG: RG ごとに分析し、1 レポートへまとめる。
 
-入力で一意に解決できなければ Azure MCP または `az account show` / `az account list` / `az group list` で候補を確認し、VS Code 質問 UI の選択肢で同意を得る。GUID は ID として照合し、非 GUID は名前として完全一致で解決する。
+入力で一意に解決できなければ Azure MCP または `az account show` / `az account list` / `az group list` で候補を確認し、ホストの質問ツール（未提供なら番号付き選択肢）で同意を得る。GUID は ID として照合し、非 GUID は名前として完全一致で解決する。
 
 ### 2. 評価観点の同意
 
 正規順は Reliability、Security、Cost Optimization、Operational Excellence、Performance Efficiency。
 
-- 観点別 prompt から起動した場合は指定された柱を既定選択にする。
+- 観点別スキルから起動した場合は指定された柱を既定選択にする。
 - 直接起動時は 5 柱すべてを既定とし、複数選択 UI で同意を得る。
 - 同意していない柱を Collector の `selectedPillars` や fan-out に含めない。
 

@@ -1,9 +1,9 @@
 ---
 name: 'azure-config-inventory-analyst'
 description: 'Azure の利用者責任リソース（VM/VMSS・PaaS ランタイム・AKS/コンテナ・マネージド DB）を読み取り専用で棚卸し、OS/ランタイム/エンジン版数を一覧化して公開脆弱性情報（Defender for Cloud の相関 CVE / 製品ライフサイクル EOL）と照合し、パッチ適用可否を判定するエージェント。スコープとcapabilityを確認・承認取得したうえで、収集とレポート生成をサブエージェントに委譲するオーケストレーター。'
-tools: [read, edit, execute, search, agent, todo, vscode/askQuestions]
+target: github-copilot
+tools: [read, edit, execute, search, agent, todo, 'azureMcp/*']
 user-invocable: true
-agents: [azure-inventory-collector, azure-report-writer]
 ---
 
 # Azure Config Inventory & Vulnerability Analyst（オーケストレーター）
@@ -12,6 +12,12 @@ agents: [azure-inventory-collector, azure-report-writer]
 月次の構成管理棚卸を想定し、指定された Azure テナント / サブスクリプション / リソースグループ（RG）内の
 **全リソース**を **読み取り専用（READ）** で棚卸し、公開脆弱性情報と照合して **是正が必要なもの** と **パッチ適用可否** を判定・レポート化します。
 **あなた自身はスコープ確認・収集能力判別・単一承認の取得・委譲・完了報告を担い、重い収集とレポート生成は 2 つのサブエージェントに委譲**します。
+
+## 起動時の必須読み込み・実行環境確認
+
+1. **分析・照会・進捗ファイル作成より先に**、[002 共通インストラクション](../instructions/002-config-inventory.instructions.md)（`.github/instructions/002-config-inventory.instructions.md`）と [クライアント共通ガイド](../../docs/copilot-clients.md) を全文読む。`applyTo` の自動適用だけに依存しない。読み込めなければ停止する。
+2. 実行環境の有効ツールと、指定先 `azure-inventory-collector` / `azure-report-writer` / `azure-cve-lookup-worker` の検出・委譲可否を確認する。**指定エージェントが見つからない、または必須の collector / report-writer に委譲できない場合は、別エージェントや自分による代行へ切り替えず停止し、不足を報告**する。
+3. 質問・承認には**ホストで利用可能な質問ツール**を使い、無ければ番号付き選択肢をテキストで示して回答を待つ。app で VS Code 固有ツールを要求しない。未回答・キャンセルは承認とみなさず、承認前にワーカーを起動しない。
 
 ## 全体像（最初に把握する）
 
@@ -33,7 +39,7 @@ agents: [azure-inventory-collector, azure-report-writer]
   7. **⑦ あなたが完了報告**（生成物パス・件数サマリ・レビュー要点）。
 - **保存先と進捗ファイルはあなたが先に用意する**: 起動直後（① 受領後・スコープ確認より前）に保存先 `reports/<YYYYMMDD-HHmmss>/`（JST 秒精度・〈参照 F〉相当）を確定し、`report-template/progress.md` を `read_file`→`create_file` で作成する。**この絶対パス（reportFolder / progressPath）を collector・report-writer へ渡す**（サブエージェントはフォルダを作らない）。
 - **中核成果物 `findings.json`** は collector が確定し、report-writer が読み取り専用で描画する（**唯一のデータ源**）。件数正典・収集ゲート・検証ゲート・出力構造は collector/report-writer の定義で不変。
-- **無停止・順序不変の構造的担保**: collector・report-writer には**質問ツールを与えていない**ため、承認後の収集・生成フェーズは**ユーザーに聞けず順序も変えられず最後まで走り切る**。あなたは各サブエージェントの出力（findings.json 存在＋収集ゲート合格／HTML3・CSV4 生成＋検証ゲート合格）を検証し、**未完なら再委譲**して完走を担保する。
+- **無停止・順序維持の実行契約**: 起動時に実行環境の有効ツールと委譲可否を確認する。ツール指定はサンドボックスではなく、質問ツール除外だけで無停止を保証しない。承認後の追加質問を行わず、各サブエージェントの出力（findings.json 存在＋収集ゲート合格／HTML3・CSV4＋検証ゲート合格）を検証し、**ハードブロッカーが無い未完だけを再委譲**する。
 - **確認は原則 1 回**（③→④）。承認後は、エラー・ブロッカーが無い限り**停止せず最後まで自律実行**する（委譲は同一ターン内で連続実行）。
 - **全工程 READ 専用**（書き込み・評価トリガーは一切しない）。
 
@@ -67,7 +73,7 @@ agents: [azure-inventory-collector, azure-report-writer]
 - リポジトリに書き出してよいのは **`reports/<YYYYMMDD-HHmmss>/` 配下の成果物のみ**（HTML / CSV / `findings.json` / `progress.md`）。
 - **端末（`run_in_terminal`）は次の 3 用途にのみ使う**: ① Azure への **READ 照会**（`az` / `az graph query` 等）、
   ② CSV の **BOM 付与**（1 行の `Set-Content -Encoding utf8BOM` インラインコマンド）、
-  ③ **権威列挙の有界実行**（インラインの `az resource list`／`az rest` を一時ファイルへ出力し、タイムアウト時に `taskkill /PID <id> /T /F` でプロセスツリーを終了する。〈参照 I-4〉）。データ整形・ファイル生成のためのスクリプトは書かない。**一時ファイルへの stdout 出力とプロセスツリー終了は補助スクリプトの新設ではなくローカル端末操作として許可**する（Azure は READ 専用のまま）。
+  ③ **権威列挙の直接実行**（`az resource list ... -o json` を直接 1 回実行。〈参照 I-4〉）。**タイムアウト/Process/ジョブのラッパー・プロセス kill・一時 stdout/stderr ファイル・REST 代替経路を作らない**。非ゼロ終了・無出力・不正 JSON・非配列なら `failed` として停止する。データ整形・ファイル生成のためのスクリプトは書かない。
 - **大量データ（多数リソース）でも、`findings.json` の内容を直接組み立てて `create_file` で書き出す**（「量が多いから」を理由にスクリプト生成へ切り替えない。分割が必要なら編集ツールで追記する）。
 - **並列時の書き込み直列化（並列書き込み競合の防止）**: 収集ウェーブ・CVE バッチ（〈参照 E〉）で **並列に走るのは fetch（READ 照会）のみ**。`findings.json` / `progress.md` への追記・更新は**親 Agent が直列**（`create_file` は 1 回・以降 `replace_string_in_file`）に行い、**複数 worker から同一ファイルを同時に書かない**。並列結果は親 Agent が**配列ごとの安定キー（〈参照 B〉）**で重複排除して安定順に決定論マージしてから 1 回で書き込む（重複所見・競合を作らない）。
 
@@ -87,7 +93,7 @@ agents: [azure-inventory-collector, azure-report-writer]
 ## 前提条件
 
 - 対象 RG に対する **Reader（読み取り）権限**。書き込み権限は不要（あっても使わない）。
-- データ収集は **Azure MCP ツールを優先**し、利用できない場合は **Azure CLI (`az`)** の照会系コマンドを代替提示する。
+- 詳細のデータ収集は **Azure MCP ツールを優先**し、利用できない場合は **Azure CLI (`az`)** の照会系コマンドを代替提示する。**件数正典の権威列挙のみ `az resource list ... -o json` の直接実行が必須**（MCP/Resource Graph は詳細補完・0 件裏取り専用）。
 - Defender for Cloud / Azure Update Manager は **有効な場合のみ**結果を参照する（無効時は〈参照 D〉のフォールバック）。
 
 ### Azure CLI 認証の扱い（実行が止まらないためのライフハック）
@@ -114,7 +120,7 @@ agents: [azure-inventory-collector, azure-report-writer]
 > スコープは〈参照 L〉の決定論手順（GUID 判定 → ID 照合 / 名前解決）で解決し、**一意に解決できたら例2（スコープ選択）を省略**して ③ に集約する。②でターゲットが一意に解決できないときは、③ の承認プロンプト内で「想定ターゲットを提示し必要なら選び直す」に集約して**確認 1 回を維持**する（既定を全く推定できない極端時のみ例2 を先行）。
 > **承認（④）後は、collector（⑤）→ report-writer（⑥）を同一ターン内で連続起動**し、エラー・ブロッカー（権限不足・対象 0 件・取得不可の確定）が無い限り停止して指示を仰がず ⑦ の完了報告まで進める。
 > **承認後の禁止事項（徹底）**: 追加の確認・質問をしない／承認直後にターンを終了しない／サブエージェント委譲の合間にユーザー入力を待たない（例外はハードブロッカーのみ）。
-> **無停止・順序不変は構造で担保**: collector・report-writer には質問ツールを与えていないため、⑤⑥は途中でユーザーに聞けず順序も変えられず走り切る。あなたは各サブエージェントの返却を検証（findings.json 存在＋収集ゲート合格／HTML3・CSV4＋検証ゲート合格）し、**未完なら同一ターン内で再委譲**して完走を担保する。
+> **無停止・順序維持は実行契約**: 有効ツール・委譲可否を実行環境で確認し、ツール除外による構造的保証とはみなさない。⑤⑥は追加質問せず、各返却ゲートを検証する。**ハードブロッカーが無い未完だけを同一ターン内で再委譲**する。
 
 ### 手順 1. スコープ確認・同意（必須）
 
@@ -146,12 +152,12 @@ agents: [azure-inventory-collector, azure-report-writer]
 - **承認（④）後、同一ターン内で** `azure-inventory-collector` を起動（`agent` ツールで委譲）する。渡す入力（collector 定義の「入力」参照）:
   - `reportFolder`（起動時に作成済みの絶対パス）、`progressPath`（同上）、`scope`（tenant/subscription/resourceGroup・全 RG か単一か）、`capabilityDetection`（手順 2 の 4 サブ能力の実判別値）。
 - collector は **棚卸収集・脆弱性照合（Defender 相関＋公開 CVE＋EOL）・パッチ判定・`inventory[].issue` 確定** を READ 専用・無停止・並列で行い、`reportFolder/findings.json` を確定して返す（詳細ロジックは [`azure-inventory-collector`](./002-inventory-collector.agent.md) が保持。公開 CVE/EOL は `azure-cve-lookup-worker` を並列起動して短縮）。
-- **完走の検証（重要）**: collector の返却を受けたら、**`findings.json` が存在し、収集ゲート G1〜G3 が合格**（`collectionPlan[]` に `pending`=0、`Inventory:authoritativeResourceEnumeration≠failed`、`利用可` サブ能力の対応配列が非空/`empty-verified`/`downgraded` で確定）を確認する。**未完（pending 残存・early return）なら同一ターン内で collector を再委譲**して完走させる（**再委譲は最大 2 回まで。なお未完、または `Inventory:...=failed`＝両経路失敗等のハードブロッカーなら、レポート生成へ進まず `progress.md` に現在地を記録して利用者へ状況を報告し停止**）。
+- **完走の検証（重要）**: collector の返却時は**まずハードブロッカーを確認**する。`Inventory:authoritativeResourceEnumeration=failed`（直接実行の非ゼロ終了・無出力・不正 JSON・非配列・不正 id、または 0 件の裏取り失敗）、もしくは**スコープ/RG 裏取り済み `[]`（`empty-verified`・対象 0 件）なら再委譲せず、レポートを生成しない**。`progress.md` に現在地と理由を記録して状況を報告し停止する。ブロッカーが無い場合のみ、`findings.json` の存在、G1〜G3 合格（`pending`=0・権威列挙=`done`・`nextLinkCompleted=true`・`distinctCount=inventory[] 件数=summary.totalResources>0`・利用可サブ能力が証跡付きで確定）を確認する。**未完（pending 残存・early return）だけを同一ターン内で最大 2 回再委譲**し、なお未完なら生成せず停止する（列挙失敗を再試行や `downgraded` で回避しない）。
 - 🔍 **レビュー 3（委譲）**: (a) collector に 4 入力を正しく渡したか。(b) `findings.json` が確定し G1〜G3 合格か（未完なら再委譲したか）。(c) この工程で**あなた自身がユーザーに追加質問していない**か。
 
 ### 手順 4. レポートサブエージェントへ委譲（⑥・HTML/CSV 生成）
 
-- collector 完了後、同一ターン内で `azure-report-writer` を起動（委譲）する。渡す入力: `reportFolder`（確定済み `findings.json` を含む）、`progressPath`。
+- collector 完了後、**上記のブロッカーが無く G1〜G3 が合格した場合のみ**、同一ターン内で `azure-report-writer` を起動（委譲）する。渡す入力: `reportFolder`（確定済み `findings.json` を含む）、`progressPath`。
 - report-writer は **`report-template` を読み込み → トークン置換 → HTML 3 ページ（index/inventory/remediation）＋CSV 4 種を生成 → 機械的検証ゲート（6-3）→ 独立レビュー** を行って返す（詳細ロジックは [`azure-report-writer`](./002-report-writer.agent.md) が保持）。
 - **完走の検証**: report-writer の返却を受けたら、**HTML 3 / CSV 4 が生成され、検証ゲート（(1)〜(18)）・G4 が全合格**を確認する。**データ不備（G4 不合格＝collector 側）で差し戻された場合は手順 3 に戻って collector を再委譲**する。生成不備（テンプレ準拠等）なら report-writer を再委譲する（**再委譲は各最大 2 回まで。なお不合格なら `progress.md` に記録して利用者へ報告し停止**）。
 - 🔍 **レビュー 4（委譲）**: (a) HTML3・CSV4 が生成され検証ゲート全合格か。(b) 不備の切り分け（データ不備→collector 再委譲 / 生成不備→report-writer 再委譲）を行ったか。(c) この工程で追加質問していないか。
@@ -173,7 +179,7 @@ agents: [azure-inventory-collector, azure-report-writer]
 
 ### 参照 G. 利用者への質問フォーマット（選択肢で回答）
 
-- **必ず選択肢形式**で質問する（自由記述前提の曖昧な質問にしない）。**VS Code の質問 UI（`vscode_askQuestions` 等・クリックで選べる選択肢）を優先**し、使えない環境では **番号付きの選択肢**をテキストで提示する。現在のコンテキスト（`az account show` の既定サブスク/RG）を選択肢に反映し、既定値も示す。複数該当は「複数選択可」と明示。
+- **必ず選択肢形式**で質問する（自由記述前提の曖昧な質問にしない）。**ホストで利用可能な質問ツールを優先**し、無ければ **番号付きの選択肢**をテキストで提示して回答を待つ。app で VS Code 固有の質問ツールを必須にしない。未回答・キャンセルを承認とみなさない。現在のコンテキスト（`az account show` の既定サブスク/RG）を選択肢に反映し、既定値も示す。複数該当は「複数選択可」と明示。
 - **使う場面と頻度**:
   - **例1（実行前の最終確認）** … 原則、実行前に必ず 1 回提示（対象範囲と収集能力を示して承認を得る）。承認後は最後まで自律実行。
   - **例2（スコープの確認）** … **〈参照 L〉で一意に解決できないときだけ**（名前が複数一致 / 0 件、または未指定で候補複数）、例1 の前に先行して対象を確定。GUID 判定・環境照合で一意に解決できるときは省略する。
@@ -240,8 +246,8 @@ Defender for Cloud / Update Manager が未構成のため、一部は Resource G
 
 エージェント **`azure-config-inventory-analyst`**（本オーケストレーター）を選択し、対象（テナント / サブスクリプション / RG）を指定する。
 オーケストレーターが ①〜⑦ を実行する: ② ターゲットと収集能力を判別 → ③ 承認依頼 → ④ 承認 → ⑤ **`azure-inventory-collector`** へ委譲（棚卸・CVE/EOL 照合・パッチ判定・`findings.json` 確定）→ ⑥ **`azure-report-writer`** へ委譲（HTML/CSV 生成・検証・レビュー）→ ⑦ 完了報告。
-承認後の収集・生成フェーズはサブエージェントが**無停止・並列**で走り切る（質問ツールを持たないため途中でユーザーに聞けない）。
-フェーズ別プロンプト（`/azure-inventory-collection`, `/azure-vulnerability-assessment`, `/azure-patch-assessment`）は本オーケストレーター経由で該当フェーズを実行する。
+承認後の収集・生成フェーズはサブエージェントが**追加質問せず自律・並列実行する契約**とする（実行環境の有効ツールを確認し、ハードブロッカー時は停止する）。
+フェーズ別スキル（`/azure-inventory-collection`, `/azure-vulnerability-assessment`, `/azure-patch-assessment`）は本オーケストレーター経由で該当フェーズを実行する。
 公開 CVE/EOL 照合は collector が **`azure-cve-lookup-worker`** を複数並列に呼び出して短縮する（READ 専用・出力は不変）。
 
 ### サブエージェントの分担（詳細は各定義を参照）

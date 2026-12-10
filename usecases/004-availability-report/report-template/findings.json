@@ -6,7 +6,8 @@
       "type": "{{PERIOD_TYPE}}",
       "label": "{{PERIOD_LABEL}}",
       "start": "{{PERIOD_START}}",
-      "end": "{{PERIOD_END}}"
+      "end": "{{PERIOD_END}}",
+      "intervalConvention": "[start,end)"
     },
     "scope": "{{META_SCOPE}}",
     "tenantId": "{{TENANT_ID}}",
@@ -15,7 +16,7 @@
     "resourceGroup": "{{RESOURCE_GROUP}}",
     "collectionMethod": "{{COLLECTION_METHOD}}",
     "slaTargetsInput": {
-      "provided": true,
+      "provided": false,
       "path": "sla-targets.csv",
       "note": "システムの SLA / 稼働率目標（非機能要求グレードで定義した構築中システム自身の目標値）の入力元。Azure サービスの公表 SLA ではない。未提供なら各 availability[].slaTarget は null とし、目標達成判定はしない（公表 SLA で代替しない）。"
     },
@@ -28,14 +29,22 @@
     }
   },
   "summary": {
-    "totalResources": 0,
-    "overallAvailabilityPct": 0,
+    "totalResources": 1,
+    "overallAvailabilityPct": null,
+    "fullPeriodResourceCount": 0,
+    "availabilityNotEvaluatedCount": 1,
     "slaMetCount": 0,
     "slaBreachedCount": 0,
-    "incidentCount": 0,
-    "alertCount": 0,
-    "unresolvedAlertCount": 0,
-    "monitoringCoveragePct": 0,
+    "slaNotEvaluatedCount": 1,
+    "incidentCount": null,
+    "alertCount": null,
+    "unresolvedAlertCount": null,
+    "observedIncidentCount": null,
+    "observedAlertCount": null,
+    "observedUnresolvedAlertCount": null,
+    "incidentCoverageStatus": "unavailable",
+    "alertCoverageStatus": "unavailable",
+    "monitoringCoveragePct": null,
     "statusHighlight": ""
   },
   "inventory": [
@@ -47,26 +56,65 @@
       "location": "<REGION>"
     }
   ],
+  "sourceCoverage": [
+    {
+      "id": "COV-01",
+      "resourceId": "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/<RESOURCE_GROUP>/providers/Microsoft.Compute/virtualMachines/<RESOURCE_NAME>",
+      "source": "Resource Graph healthresources / availabilityStatuses",
+      "purpose": "currentState",
+      "requestedStart": "{{PERIOD_START}}",
+      "requestedEnd": "{{PERIOD_END}}",
+      "observedIntervals": [],
+      "retrievedAt": "{{META_DATETIME}}",
+      "status": "unavailable",
+      "retrievalStatus": "notAttempted",
+      "resultCount": null,
+      "query": "",
+      "completenessEvidence": "",
+      "gaps": [
+        {
+          "start": "{{PERIOD_START}}",
+          "end": "{{PERIOD_END}}",
+          "reason": "現在状態のスナップショットは期間履歴を証明しない"
+        }
+      ],
+      "limitations": "例示行。各対象リソース×各収集ソースについて実際の取得結果に置換する。status は目的別の収集範囲であり、可用性証拠の十分性とは別。"
+    }
+  ],
   "availability": [
     {
+      "resourceId": "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/<RESOURCE_GROUP>/providers/Microsoft.Compute/virtualMachines/<RESOURCE_NAME>",
       "resourceName": "<RESOURCE_NAME>",
       "resourceType": "Microsoft.Compute/virtualMachines",
       "period": "{{PERIOD_LABEL}}",
-      "availabilityPct": 99.95,
-      "slaTarget": 99.9,
-      "slaTargetSource": "sla-targets.csv (scope=system)",
-      "rtoTargetMinutes": 240,
-      "rpoTargetMinutes": 60,
-      "slaMet": true,
-      "downtimeMinutes": 21,
-      "method": "Resource Health availabilityStatuses の集計（目安）",
-      "source": "Resource Graph healthresources / Activity Log(ResourceHealth)",
-      "note": "slaTarget はシステムの SLA 目標（非機能要求グレード入力・sla-targets.csv 由来）で Azure 公表 SLA ではない。未入力なら slaTarget=null・slaMet=null とし判定しない。"
+      "availabilityPct": null,
+      "evidenceStatus": "unavailable",
+      "coverageIds": ["COV-01"],
+      "denominatorMinutes": null,
+      "downtimeMinutes": null,
+      "observedAvailabilityPct": null,
+      "observedDenominatorMinutes": null,
+      "observedDowntimeMinutes": null,
+      "observedIntervals": [],
+      "currentState": null,
+      "currentStateAt": null,
+      "slaTarget": null,
+      "slaTargetSource": null,
+      "rtoTargetMinutes": null,
+      "rpoTargetMinutes": null,
+      "slaEvaluation": "notEvaluated",
+      "slaMet": null,
+      "slaReason": "目標未入力・全期間の可用性証拠不足",
+      "method": "未評価（目安でも証拠・分母なしに算出しない）",
+      "source": "Resource Graph healthresources / availabilityStatuses",
+      "note": "現在状態・履歴イベント0件から稼働率100%を推定しない。全期間値と観測範囲限定値を分離する。"
     }
   ],
   "incidents": [
     {
       "timestamp": "2026-07-12T03:14:00+09:00",
+      "resourceId": "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/<RESOURCE_GROUP>/providers/Microsoft.Compute/virtualMachines/<RESOURCE_NAME>",
+      "coverageIds": [],
       "resourceName": "<RESOURCE_NAME>",
       "resourceType": "Microsoft.Compute/virtualMachines",
       "type": "ResourceHealth",
@@ -80,6 +128,8 @@
   "alerts": [
     {
       "firedAt": "2026-07-20T22:05:00+09:00",
+      "resourceId": "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/<RESOURCE_GROUP>/providers/Microsoft.Compute/virtualMachines/<RESOURCE_NAME>",
+      "coverageIds": [],
       "resourceName": "<RESOURCE_NAME>",
       "alertName": "CPU High",
       "severity": "Sev2",
@@ -131,14 +181,15 @@
     }
   ],
   "slaSummary": {
-    "_comment": "slaTarget はシステムの SLA 目標（sla-targets.csv 入力・非機能要求グレード）。Azure 公表 SLA ではない。種別に入力目標が無ければ slaTarget=null。",
+    "_comment": "種別平均は同種別の全対象行が全期間評価可能な場合のみ。目標が混在する場合 slaTarget=null と表示に混在を明記。達成/未達は評価済み行のみ、未評価も別計上。",
     "byType": [
       {
         "resourceType": "Microsoft.Compute/virtualMachines",
-        "slaTarget": 99.9,
-        "avgAvailabilityPct": 99.95,
-        "metCount": 1,
-        "breachedCount": 0
+        "slaTarget": null,
+        "avgAvailabilityPct": null,
+        "metCount": 0,
+        "breachedCount": 0,
+        "notEvaluatedCount": 1
       }
     ]
   },

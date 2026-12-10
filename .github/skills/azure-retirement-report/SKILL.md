@@ -1,8 +1,11 @@
 ---
 name: 'azure-retirement-report'
 description: 'Azure のリタイア（提供終了）情報を公開情報（MRC MCP / Azure Updates）のみから収集し、リタイア日・影響度・対応策をフィルタ付き HTML ＋ CSV にまとめる（Azure リソースにはアクセスしない）。'
-agent: 'azure-retirement-analyst'
 ---
+
+## 起動と委譲
+
+VS Code（Copilot ハーネス）と GitHub Copilot app 用の入口。`azure-retirement-analyst` を選択済みならこの本文をそのまま実行する。それ以外は `agent` の委譲ツールで同エージェントに利用者の入力と以下の本文を渡す。見つからなければ代行せず停止し、利用者に同エージェントでの開始を案内する。承認前は収集範囲の確認と公開ソースの能力判別・件数 probe だけを行い、列挙・本文要約・成果物作成を開始しない。委譲前には質問せず、承認は Orchestrator が取得する。Azure リソース照会は行わない。
 
 # Azure リタイア情報レポート（Retirement Report）
 
@@ -24,7 +27,7 @@ agent: 'azure-retirement-analyst'
 影響度は **重大度 S（停止 / データ消失 / 自動移行の明記）× 緊急度 U（残日数）** の決定論ルールで High / Medium / Low / 要確認を付与します。リタイア日は正確な日付を捏造せず、月のみ判明の場合は「月のみ」と明示します。
 対応策は本文の「Required action」等を日本語で要約し、記載が無ければ「要確認」とします（手順を創作しない）。
 
-列挙・バッチ化・統合・影響度判定・HTML / CSV の描画・検証ゲートは、同梱ツール [`retirement_tool.py`](../../usecases/005-azure-retirement-report/tools/README.md) のサブコマンドで決定論的に行います（新しいスクリプトは作らない）。件数が多くても途中で止めず、ツールの `next` に従って最後まで進めてください。中断した場合は `status` で再開できます。保存先は `usecases/005-azure-retirement-report/reports/<YYYYMMDD-HHmmss>/`（ローカル限定・コミットしない）。
+列挙・バッチ化・統合・影響度判定・HTML / CSV の描画・検証ゲートは、同梱ツール [`retirement_tool.py`](../../../usecases/005-azure-retirement-report/tools/README.md) のサブコマンドで決定論的に行います（新しいスクリプトは作らない）。件数が多くても途中で止めず、ツールの `next` に従って最後まで進めてください。中断した場合は `status` で再開できます。保存先は `usecases/005-azure-retirement-report/reports/<YYYYMMDD-HHmmss>/`（ローカル限定・コミットしない）。
 
 ## 注意
 

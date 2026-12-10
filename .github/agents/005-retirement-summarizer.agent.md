@@ -1,7 +1,8 @@
 ---
 name: 'azure-retirement-summarizer'
 description: '割り当てられた Azure Updates の Retirements 投稿（最大 8 件のバッチ）について、Microsoft Release Communications MCP（不可なら公開 API）で本文を読み取り専用で取得し、リタイア日・影響フラグ（停止 / データ消失 / 自動移行）・影響種別・日本語要約・対応策・公式リンクを判断基準に従って抽出し、専有シャード JSON に書き出してマニフェストを返す並列ワーカー（MRC MCP が使える実行専用。使えない実行では azure-retirement-summarizer-offline が代わりに動く）。親オーケストレーター（azure-retirement-analyst）から呼ばれ、ユーザーに一切質問せず最後まで走り切る。影響度の算出はしない。'
-tools: [read, edit, web, 'Microsoft Release Communications/*', 'Microsoft Learn/*']
+target: github-copilot
+tools: [read, edit, web, 'microsoftReleaseCommunications/*', 'microsoftLearn/*']
 user-invocable: false
 ---
 

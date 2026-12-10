@@ -10,12 +10,12 @@
   - 出力に {{...}} や BEGIN/END マーカー、この先頭コメントを残さないこと。
   トークン: META_DATETIME(JST) / PERIOD_LABEL / META_SCOPE / TENANT_ID / SUBSCRIPTION_NAME / SUBSCRIPTION_ID / RESOURCE_GROUP / COLLECTION_METHOD
            CAP_RESOURCE_HEALTH / CAP_METRICS / CAP_ACTIVITY_LOG / CAP_ALERTS / CAP_BACKUP
-           OVERALL_VAL / OVERALL_COL(var(--good|warn|bad)) / OVERALL_PILL_CLASS(good|warn|bad) / OVERALL_LABEL
-           TOTAL_RESOURCES / SLA_MET / SLA_BREACHED / INCIDENT_COUNT / UNRESOLVED_ALERTS / MONITORING_COVERAGE / STATUS_HIGHLIGHT
+           OVERALL_VAL / OVERALL_UNIT / OVERALL_GAUGE_VALUE / OVERALL_COL(var(--good|warn|bad)) / OVERALL_PILL_CLASS(good|warn|bad) / OVERALL_LABEL
+           TOTAL_RESOURCES / FULL_PERIOD_RESOURCES / SLA_MET / SLA_BREACHED / SLA_NOT_EVALUATED / INCIDENT_COUNT / UNRESOLVED_ALERTS / MONITORING_COVERAGE / STATUS_HIGHLIGHT / COVERAGE_SUMMARY
   区域: TOP_INCIDENT_ROWS（期間内の主なインシデント/アラート・重大度順の抜粋）
-  サマリのカード（TOTAL_RESOURCES / SLA_MET / SLA_BREACHED / INCIDENT_COUNT / UNRESOLVED_ALERTS 等）は 0 でも数値 0 を表示する（「該当なし」と書かない）。
+  OVERALL_VAL は数値なら単位なしの数値・OVERALL_UNIT は「%」、null なら OVERALL_VAL「—」・OVERALL_UNIT 空文字。OVERALL_GAUGE_VALUE は null 時の描画専用に 0（データの0%ではない）、色 warn・ラベル「未評価（証拠不足）」とする。カードの null は「—」、検証済み 0 のみ 0。部分件数は COVERAGE_SUMMARY に「観測範囲限定」と数値・範囲を表示する。
   空区域の扱い（重要）: 区域が 0 件でも <h2>・テーブルを削除しない。tbody を空にせず、下記フォールバック行を 1 行だけ出力する。
-    - TOP_INCIDENT_ROWS 0 件: <tr><td colspan="5" class="empty">該当なし（期間内のインシデント/発火アラートはありません）</td></tr>
+    - TOP_INCIDENT_ROWS 0 件: <tr><td colspan="5" class="empty">全取得検証済みなら「当該ソースの対象期間内記録 0 件」、部分なら「観測範囲で 0 件・残期間不明」、未取得なら「確認不可（理由）」に置換。停止なしとはしない。</td></tr>
 -->
 <html lang="ja">
 <head>
@@ -85,16 +85,16 @@
     <div><span class="k">アラート</span>{{CAP_ALERTS}}</div>
     <div><span class="k">バックアップ</span>{{CAP_BACKUP}}</div>
   </div>
-  <p class="note">READ 操作のみを実施（書き込み・削除・再起動・メトリック/スキャンのトリガーは行っていない）。稼働率は情報源の粒度に依存する<strong>目安</strong>で、<strong>SLA 目標は非機能要求グレードで定義したシステム自身の目標値（入力 sla-targets.csv）</strong>で Azure 公表 SLA ではない（未入力は目標未定として判定しない）。</p>
+  <p class="note">READ 操作のみを実施（書き込み・削除・再起動・メトリック/スキャンのトリガーは行っていない）。稼働率は証拠が十分な区間の<strong>目安</strong>。<strong>SLA はシステム自身の入力目標（sla-targets.csv）と十分な全期間可用性証拠の両方</strong>がある場合だけ判定し、Azure 公表 SLA で目標を代替しない。</p>
 
   <!-- SECTION: summary -->
   <h2>総合サマリ</h2>
   <div class="overview">
-    <div class="gauge" style="--val:{{OVERALL_VAL}};--col:{{OVERALL_COL}};">
-      <span class="val"><b>{{OVERALL_VAL}}</b><small>%</small></span>
+    <div class="gauge" style="--val:{{OVERALL_GAUGE_VALUE}};--col:{{OVERALL_COL}};">
+      <span class="val"><b>{{OVERALL_VAL}}</b><small>{{OVERALL_UNIT}}</small></span>
     </div>
     <div>
-      <div style="font-size:13px;color:var(--sub);font-weight:600">総合可用性（対象期間の平均・目安）</div>
+      <div style="font-size:13px;color:var(--sub);font-weight:600">全対象・全期間の平均可用性（目安） / 全期間評価可能 {{FULL_PERIOD_RESOURCES}} / {{TOTAL_RESOURCES}}</div>
       <span class="st {{OVERALL_PILL_CLASS}}">{{OVERALL_LABEL}}</span>
     </div>
   </div>
@@ -102,10 +102,12 @@
     <div class="card"><div class="n">{{TOTAL_RESOURCES}}</div><div class="l">対象リソース総数</div></div>
     <div class="card"><div class="n">{{SLA_MET}}</div><div class="l">SLA 達成（目標比）</div></div>
     <div class="card"><div class="n">{{SLA_BREACHED}}</div><div class="l">SLA 未達（目標比）</div></div>
-    <div class="card"><div class="n">{{INCIDENT_COUNT}}</div><div class="l">期間内インシデント</div></div>
-    <div class="card"><div class="n">{{UNRESOLVED_ALERTS}}</div><div class="l">未解決アラート</div></div>
+    <div class="card"><div class="n">{{SLA_NOT_EVALUATED}}</div><div class="l">SLA 未評価（目標/証拠不足）</div></div>
+    <div class="card"><div class="n">{{INCIDENT_COUNT}}</div><div class="l">全期間ソース内インシデント記録</div></div>
+    <div class="card"><div class="n">{{UNRESOLVED_ALERTS}}</div><div class="l">全期間発火分の未解決（取得時）</div></div>
     <div class="card"><div class="n">{{MONITORING_COVERAGE}}</div><div class="l">監視カバレッジ(%)</div></div>
   </div>
+  <p class="note">{{COVERAGE_SUMMARY}}。「—」は不明/証拠不足であり 0 ではない。現在状態・履歴記録 0 件は期間中の停止なしを証明しない。<a href="availability.html#coverage">収集範囲・欠落の詳細</a></p>
 
   <!-- 総評 -->
   <div style="background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:14px 18px;margin:8px 0 20px">

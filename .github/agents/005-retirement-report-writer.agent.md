@@ -1,6 +1,7 @@
 ---
 name: 'azure-retirement-report-writer'
 description: '確定済みの findings.json を唯一のデータ源として、同梱ツール retirement_tool.py の render でテンプレートから index.html（フィルタ付き単一 HTML）と retirements.csv（UTF-8 BOM）を生成し、機械的検証ゲート（G4）の結果を確認したうえで、生成物を読み直す独立レビューを行うレポート生成サブエージェント。親オーケストレーター（azure-retirement-analyst）から実行フォルダを受け取り、ユーザーに一切質問せず最後まで走り切る。再収集・再判定・手での書き換えはしない。'
+target: github-copilot
 tools: [read, execute, search]
 user-invocable: false
 ---

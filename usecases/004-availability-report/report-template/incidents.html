@@ -5,15 +5,15 @@
   - エージェント(azure-availability-reporter)がこの HTML を read_file で読み、トークンを findings.json の実値に置換し、BEGIN/END 区域を実データ件数だけ複製して create_file で生成する。
   - <style>・クラス名・<thead>（列ラベル/列数/列順）・<footer>・<span class="crumb"> を改変しない。<!-- SECTION: name --> アンカーは削除・改名しない。
   - 出力に {{...}} や BEGIN/END マーカー、この先頭コメントを残さないこと。
-  トークン: META_DATETIME(JST) / PERIOD_LABEL / META_SCOPE
+  トークン: META_DATETIME(JST) / PERIOD_LABEL / META_SCOPE / INCIDENT_COVERAGE_NOTE / ALERT_COVERAGE_NOTE
   区域:
-    - INCIDENT_ROWS: 期間内インシデント（TIMESTAMP / RESOURCE_NAME / RESOURCE_TYPE / TYPE / SEVERITY / TITLE / DURATION_MIN / STATUS）
-    - ALERT_ROWS: 期間内の発火アラート（FIRED_AT / RESOURCE_NAME / ALERT_NAME / SEVERITY / STATE / MONITOR_CONDITION）
+    - INCIDENT_ROWS: 取得できたインシデント記録（TIMESTAMP / RESOURCE_NAME / RESOURCE_TYPE / TYPE / SEVERITY / TITLE / DURATION_MIN / STATUS / COVERAGE_IDS）
+    - ALERT_ROWS: 取得できた発火アラート記録（FIRED_AT / RESOURCE_NAME / ALERT_NAME / SEVERITY / STATE / MONITOR_CONDITION / COVERAGE_IDS）
   SEVERITY は sev-<値> クラスに使う（Critical/High/Medium/Low または Sev0..Sev4）。
   空区域の扱い（重要・0 件でも <h2>/テーブルを残しフォールバック行を 1 行だけ出力）:
-    - INCIDENT_ROWS 0 件: <tr><td colspan="7" class="empty">該当なし（期間内のインシデントはありません）</td></tr>
-    - ALERT_ROWS 0 件: <tr><td colspan="6" class="empty">該当なし（期間内の発火アラートはありません）</td></tr>
-  収集を実施し実際に 0 件のときのみ「該当なし」。アクティビティログ/アラートが参照不可なら「確認不可（<capability> 未有効）」と明示する。
+    - INCIDENT_ROWS 0 件: <tr><td colspan="8" class="empty">収集範囲に応じた0件/不明の説明</td></tr>
+    - ALERT_ROWS 0 件: <tr><td colspan="7" class="empty">収集範囲に応じた0件/不明の説明</td></tr>
+  全対象・全要求区間の当該ソース取得を検証済みなら「当該ソースの対象期間内記録 0 件」、部分なら「観測範囲で 0 件・残期間不明」、未取得なら「確認不可（理由）」。0件から停止なしとしない。継続時間不明は「—」。
 -->
 <html lang="ja">
 <head>
@@ -63,29 +63,32 @@
     <div><span class="k">対象スコープ</span>{{META_SCOPE}}</div>
   </div>
   <p class="note">期間内の Resource Health / Service Health イベント（アクティビティログ）と、発火したメトリック/ログアラートを一覧化。エージェントは既存の記録を READ 参照するのみで、アラートの生成・変更・解決は行わない。</p>
+  <p class="note">通常保持はアラート 30 日・Activity Log 90 日。保持内でも完全性は保証されない。履歴 0 件は停止なしの証拠ではない。<a href="availability.html#coverage">リソース別・ソース別の要求/実観測区間・欠落・取得時刻</a>を参照。</p>
 
   <!-- SECTION: incidents-list -->
   <h2>期間内インシデント（Resource Health / Service Health）</h2>
+  <p class="note">{{INCIDENT_COVERAGE_NOTE}}</p>
   <table>
-    <thead><tr><th>発生時刻</th><th>リソース名</th><th>種別</th><th>イベント種別</th><th>重大度</th><th>内容</th><th class="num">継続(分)</th></tr></thead>
+    <thead><tr><th>発生時刻</th><th>リソース名</th><th>種別</th><th>イベント種別</th><th>重大度</th><th>内容</th><th class="num">継続(分)</th><th>証跡 ID</th></tr></thead>
     <tbody>
       <!-- BEGIN INCIDENT_ROWS -->
-      <tr><td>{{TIMESTAMP}}</td><td>{{RESOURCE_NAME}}</td><td>{{RESOURCE_TYPE}}</td><td>{{TYPE}}</td><td><span class="pill sev-{{SEVERITY}}">{{SEVERITY}}</span></td><td>{{TITLE}}（{{STATUS}}）</td><td class="num">{{DURATION_MIN}}</td></tr>
+      <tr><td>{{TIMESTAMP}}</td><td>{{RESOURCE_NAME}}</td><td>{{RESOURCE_TYPE}}</td><td>{{TYPE}}</td><td><span class="pill sev-{{SEVERITY}}">{{SEVERITY}}</span></td><td>{{TITLE}}（{{STATUS}}）</td><td class="num">{{DURATION_MIN}}</td><td>{{COVERAGE_IDS}}</td></tr>
       <!-- END INCIDENT_ROWS -->
     </tbody>
   </table>
 
   <!-- SECTION: alerts-list -->
   <h2>期間内の発火アラート</h2>
+  <p class="note">{{ALERT_COVERAGE_NOTE}}</p>
   <table>
-    <thead><tr><th>発火時刻</th><th>リソース名</th><th>アラート名</th><th>重大度</th><th>状態</th><th>監視条件</th></tr></thead>
+    <thead><tr><th>発火時刻</th><th>リソース名</th><th>アラート名</th><th>重大度</th><th>状態（取得時）</th><th>監視条件</th><th>証跡 ID</th></tr></thead>
     <tbody>
       <!-- BEGIN ALERT_ROWS -->
-      <tr><td>{{FIRED_AT}}</td><td>{{RESOURCE_NAME}}</td><td>{{ALERT_NAME}}</td><td><span class="pill sev-{{SEVERITY}}">{{SEVERITY}}</span></td><td>{{STATE}}</td><td>{{MONITOR_CONDITION}}</td></tr>
+      <tr><td>{{FIRED_AT}}</td><td>{{RESOURCE_NAME}}</td><td>{{ALERT_NAME}}</td><td><span class="pill sev-{{SEVERITY}}">{{SEVERITY}}</span></td><td>{{STATE}}</td><td>{{MONITOR_CONDITION}}</td><td>{{COVERAGE_IDS}}</td></tr>
       <!-- END ALERT_ROWS -->
     </tbody>
   </table>
-  <p class="note">アラート重大度は Azure Monitor の Sev0（最重大）〜Sev4（情報）。未解決（New/Acknowledged）は概要ページの「未解決アラート」に計上。</p>
+  <p class="note">アラート重大度は Azure Monitor の Sev0（最重大）〜Sev4（情報）。未解決（New/Acknowledged）は対象期間発火分の取得時状態。部分取得の件数は観測範囲限定とし、全期間件数は「—」。期間末状態や全障害件数を推定しない。</p>
 
   <footer>
     インシデント/アラートは対象期間（{{PERIOD_LABEL}}）の記録。Service Health のメンテナンス/勧告も含む場合がある。本レポートはローカル限定（<code>.gitignore</code> 済み）。

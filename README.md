@@ -1,13 +1,13 @@
 # agentic-ops-usecase
 
-**Agentic IT Ops** のユースケースと、それを実現する GitHub Copilot エージェント（カスタムチャットモード・プロンプト・インストラクション）を集約する Public リポジトリです。
+**Agentic IT Ops** のユースケースと、それを実現する GitHub Copilot エージェント・スキル・インストラクションを集約する Public リポジトリです。
 
 IT 運用（Ops）の実務課題を、GitHub Copilot を中心としたエージェントでどう解決するかを、再利用可能な形でまとめることを目的としています。対象システムとして Azure を想定するケースを含みます。
 
 ## 🎯 目的
 
 - IT Ops の具体的なユースケースを、手順とエージェント定義つきで蓄積する。
-- GitHub Copilot（VS Code のカスタムチャットモード / プロンプト / インストラクション）で再現できる形にする。
+- VS Code（Copilot ハーネス）と GitHub Copilot app で共通のエージェント / スキル / インストラクションを利用できる形にする。
 - 誰でも参照・再利用できるよう、公開前提で機密情報・個人情報を含めずに整備する。
 
 ## 📁 リポジトリ構成
@@ -17,14 +17,14 @@ IT 運用（Ops）の実務課題を、GitHub Copilot を中心としたエー�
 ├── README.md                       このファイル(概要とユースケース索引)
 ├── LICENSE                         MIT ライセンス
 ├── CONTRIBUTING.md                 コントリビューションガイド
-├── .github/                        VS Code が自動検出するエージェント群
+├── .mcp.json                       両クライアント用 MCP 構成（mcpServers）
+├── .github/                        両クライアントが検出するカスタマイズ
 │   ├── copilot-instructions.md     リポジトリ共通の Copilot 指針
 │   ├── agents/                     カスタムエージェント (<NNN>-*.agent.md)
-│   ├── prompts/                    プロンプト (<NNN>-*.prompt.md)
+│   ├── skills/                     スラッシュコマンド (<name>/SKILL.md)
 │   └── instructions/               インストラクション (<NNN>-*.instructions.md)
-├── .vscode/
-│   └── mcp.json                    MCP サーバの定義 (Azure MCP / MRC / Microsoft Learn・共有用・オプトイン)
 ├── docs/
+│   ├── copilot-clients.md          両クライアントの設定・移行・受け入れ確認
 │   └── usecase-template.md         ユースケースの雛形
 └── usecases/
     ├── 001-azure-resource-analysis/       ユースケースの説明・索引(README)
@@ -34,7 +34,7 @@ IT 運用（Ops）の実務課題を、GitHub Copilot を中心としたエー�
     └── 005-azure-retirement-report/        ユースケースの説明・索引(README)
 ```
 
-> エージェントの実体は VS Code の自動検出仕様に合わせ `.github/` 配下に置き、`<NNN>-` プレフィックスでユースケースを紐付けます。`usecases/<NNN>-<name>/README.md` は人が読むドキュメント（索引）です。
+> エージェント・インストラクションは `<NNN>-` プレフィックスでユースケースを紐付けます。スキルはコマンド名と同じディレクトリ名に置きます。`usecases/<NNN>-<name>/README.md` は人が読む索引です。
 
 ## 📚 ユースケース一覧
 
@@ -51,10 +51,11 @@ IT 運用（Ops）の実務課題を、GitHub Copilot を中心としたエー�
 ## 🚀 使い方
 
 1. 目的に近いユースケースを上の一覧から選び、その `README.md` を開く。
-2. VS Code の GitHub Copilot Chat で対応するエージェント（`.github/agents/`）を選択する。
-3. `/` コマンドでプロンプト（`.github/prompts/`）を実行し、インストラクションの指針に沿って分析・運用を進める。
+2. [両クライアントの設定手順](docs/copilot-clients.md)に従い、VS Code の **Copilot** セッション、または GitHub Copilot app でリポジトリのルートを開く。
+3. 対応するエージェント（`.github/agents/`）を選択し、`/` メニューのスキル（`.github/skills/`）を実行する。スキル名・対象エージェントは各ユースケースの表を参照する。
+4. 対象と実行内容を確認して承認する。Azure は読み取り専用、005 は公開情報のみを利用する。
 
-> VS Code でカスタムチャットモード（`.chatmode.md`）やプロンプトファイル（`.prompt.md`）を利用するには、GitHub Copilot 拡張機能が必要です。
+> Local 専用の `.prompt.md` ではなく、両クライアントで共通の `SKILL.md` を入口にします。認証・権限・ツールの有効性はクライアントごとに確認してください。実機受け入れ確認の未実施項目も[設定手順](docs/copilot-clients.md#受け入れ確認)に記載しています。
 
 ## 🔄 Agentic Workflow の週次再コンパイル設定
 

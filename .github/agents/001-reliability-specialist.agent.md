@@ -1,7 +1,8 @@
 ---
 name: 'azure-reliability-specialist'
 description: '承認済み Azure スコープを WAF Reliability の観点だけで READ 分析し、並列 fan-in 用の専有 reliability.json を作るサブエージェント。他柱や最終 findings.json は変更しない。'
-tools: [read, edit, execute, web, 'Azure MCP Server/*']
+target: github-copilot
+tools: [read, edit, execute, web, 'azureMcp/*']
 user-invocable: false
 ---
 

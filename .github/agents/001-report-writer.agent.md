@@ -1,6 +1,7 @@
 ---
 name: 'azure-waf-report-writer'
 description: 'Orchestrator が柱別結果を統合・要約済みの findings.json を読み取り専用で使用し、001 の既存テンプレートから選択柱の HTML、ダッシュボード、実トポロジ構成図を生成して独立レビューするレポート生成サブエージェント。'
+target: github-copilot
 tools: [read, edit, execute, search]
 user-invocable: false
 ---

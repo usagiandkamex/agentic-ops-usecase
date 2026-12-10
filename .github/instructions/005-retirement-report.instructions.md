@@ -28,6 +28,7 @@ applyTo: 'usecases/005-azure-retirement-report/**'
   - 001〜004 の「生成スクリプトを作らない」原則の **005 限定の例外**。理由: 005 は数百件の投稿を決定論的に統合・転記する処理が中心で、手作業の分割編集では完走できない（Issue #55）。例外はリポジトリでレビュー済みのツールに限り、実行時にコードを生成させない。
 - LLM が担うのは判断だけ: 収集範囲の確認と承認、本文からの抽出（ワーカー）、同一対象（sameTarget）の判定、総評、独立レビュー、完了報告。
 - **MRC MCP が使えない場合の本文取得**も同梱ツールで行う: `init --mrc-mcp unavailable` の実行では `next-wave` が公開 API から本文を取得してワーカーの入力ファイル（`notices[].body`）に入れ、**Web・MCP・端末を持たないオフラインワーカー**（[`azure-retirement-summarizer-offline`](../agents/005-retirement-summarizer-offline.agent.md)・`tools: [read, edit]`）が入力ファイルの本文だけから抽出する（`fetchedVia="ReleaseCommunicationsApi"`）。API だけを情報源とする境界はプロンプトではなく、ワーカーのツール構成（ネットワーク手段なし）と `check-shards` の照合（入力ファイルの改変検知・根拠と取得済み本文の一致・リンクは本文中の URL のみ）で担保する。詳細は [tools/README.md](../../usecases/005-azure-retirement-report/tools/README.md) の「本文の取得」。
+- **実効ツール制限の確認（上記の境界の前提）**: VS Code（Copilot ハーネス）と GitHub Copilot app のそれぞれで、オフラインワーカーに `read` / `edit` 以外（Web・MCP・端末・委譲等）が無いことを本文処理前に確認する。有効または確認不能なら停止する。定義や非表示指定だけでホストによる強制制限とみなさず、`strict-tools-list` 等の非転送フィールドに依存しない。ファイルパスや自由記述の完全な隔離までは保証しない（[共通設定](../../docs/copilot-clients.md)）。
 - **件数が多いことを理由に停止しない**。中断した場合は `status` で現在地と次の操作を確認して再開する。
 - テンプレートの **ロジック用 `<script>` と CSP の `<meta>` は改変しない**（sha256 ハッシュで許可している。ツールの検証ゲート 4c がハッシュを再計算して照合する）。テンプレートの JS を変更した場合は、ハッシュを再計算して CSP を更新すること。
 - ツールを変更した場合は `python -m unittest discover -s usecases/005-azure-retirement-report/tools/tests` を通す。

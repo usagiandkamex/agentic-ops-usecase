@@ -20,18 +20,20 @@ HTML 上で **カテゴリ（Compute / Databases 等）・製品（リソース�
 ## 前提条件
 
 - **Azure の権限・認証は不要**（Azure リソース・サブスクリプションへはアクセスしない）。
-- **Microsoft Release Communications（MRC）MCP サーバ**（推奨・認証不要）。[.vscode/mcp.json](../../.vscode/mcp.json) に `Microsoft Release Communications` として定義済み。ワーカーが本文の取得に使う（利用できない場合は、同梱ツールの `next-wave` が Azure Updates と同一データ源の公開 API `https://www.microsoft.com/releasecommunications/api/v2/azure` から本文を取得し、ネットワークを持たないオフラインワーカーが抽出する。この場合 Learn MCP による対応策の補完は行わない）。
-- **Microsoft Learn MCP サーバ**（推奨・認証不要）。対応策の補完で Learn の情報・リンクを取得するのに使う（`microsoft_docs_search` / `microsoft_docs_fetch`）。[.vscode/mcp.json](../../.vscode/mcp.json) に `Microsoft Learn` として定義済み。無くても動作するが、その場合は全バッチの完了後に同梱ツールの `learn-fallback` が Learn 検索 API を 1 件ずつ・上限付きで照会してリンクだけを補完する（ワーカーは `learn.microsoft.com` を GET しない。並列の直接 GET は `Too Many Requests` になるため）。
+- **Microsoft Release Communications（MRC）MCP サーバ**（推奨・認証不要）。[.mcp.json](../../.mcp.json) に `microsoftReleaseCommunications` として定義済み。ワーカーが本文の取得に使う（利用できない場合は、同梱ツールの `next-wave` が Azure Updates と同一データ源の公開 API `https://www.microsoft.com/releasecommunications/api/v2/azure` から本文を取得し、ツール制限を確認したオフラインワーカーが抽出する。この場合 Learn MCP による対応策の補完は行わない）。
+- **Microsoft Learn MCP サーバ**（推奨・認証不要）。対応策の補完で Learn の情報・リンクを取得するのに使う（`microsoft_docs_search` / `microsoft_docs_fetch`）。[.mcp.json](../../.mcp.json) に `microsoftLearn` として定義済み。無くても動作するが、その場合は全バッチの完了後に同梱ツールの `learn-fallback` が Learn 検索 API を 1 件ずつ・上限付きで照会してリンクだけを補完する（ワーカーは `learn.microsoft.com` を GET しない。並列の直接 GET は `Too Many Requests` になるため）。
 - インターネット（`www.microsoft.com` / `learn.microsoft.com`）への HTTPS 接続。列挙・件数照合には公開 API への接続が必須。
-- VS Code + GitHub Copilot 拡張機能、**Python 3.9 以降**（同梱ツール [`tools/retirement_tool.py`](tools/README.md) の実行に使用・標準ライブラリのみで追加パッケージ不要）。
+- VS Code（Copilot ハーネス）または GitHub Copilot app。[共通設定と実効ツールの確認](../../docs/copilot-clients.md)に従い、このセッションでは Azure MCP を無効にする。
+- **サポート中の Python（3.11 以上を推奨）**。3.9 / 3.10 はサポート終了済みのため新規利用は推奨しない。互換性を壊すコード変更は行わない（同梱ツール [`tools/retirement_tool.py`](tools/README.md) は標準ライブラリのみ）。
+- MRC 不可時はオフラインワーカーの実効ツールが `read` / `edit` のみであることを事前確認する。端末・Web・MCP・委譲が有効、または確認できなければ停止する。
 
 > 本ユースケースは **公開情報の READ のみ** です。Azure への照会・変更、外部への書き込みは行いません。
 
 ## 利用するエージェント
 
-エージェント / プロンプト / インストラクションの実体は、VS Code が自動検出できるよう `.github/` 配下に `005-` プレフィックスで配置しています。
+エージェント / スキル / インストラクションの実体は両クライアント共通の `.github/` 配下に配置しています。
 
-| 種別 | ファイル | VS Code での呼び出し | 役割 |
+| 種別 | ファイル | 呼び出し | 役割 |
 | --- | --- | --- | --- |
 | エージェント（オーケストレーター） | [.github/agents/005-azure-retirement-analyst.agent.md](../../.github/agents/005-azure-retirement-analyst.agent.md) | エージェント選択 `azure-retirement-analyst` | 収集範囲の確認・承認、同一対象の判定、ワーカーの並列実行、総評、レビュー結果の記録（決定論処理は同梱ツールで実行） |
 | サブエージェント（並列ワーカー） | [.github/agents/005-retirement-summarizer.agent.md](../../.github/agents/005-retirement-summarizer.agent.md) | 自動（オーケストレーターから） | 最大 8 件のバッチ単位で本文を取得し、日付・影響フラグ・対応策・リンクを抽出 |
@@ -39,11 +41,11 @@ HTML 上で **カテゴリ（Compute / Databases 等）・製品（リソース�
 | サブエージェント（レポート生成） | [.github/agents/005-retirement-report-writer.agent.md](../../.github/agents/005-retirement-report-writer.agent.md) | 自動（オーケストレーターから） | 同梱ツールで HTML / CSV を生成・検証し、独立レビューを実施 |
 | 同梱ツール | [tools/retirement_tool.py](tools/README.md) | エージェントが実行 | 列挙・完全性照合・バッチ化・シャード検証・統合・影響度判定・集計・描画・検証ゲート・進捗管理（決定論・再開可能） |
 | インストラクション | [.github/instructions/005-retirement-report.instructions.md](../../.github/instructions/005-retirement-report.instructions.md) | 自動適用 | 公開情報のみ・同梱ツール以外のスクリプト禁止・判定の原則などの共通ルール |
-| プロンプト | [.github/prompts/005-retirement-report.prompt.md](../../.github/prompts/005-retirement-report.prompt.md) | `/azure-retirement-report` | レポート作成を実行 |
+| スキル | [SKILL.md](../../.github/skills/azure-retirement-report/SKILL.md) | `/azure-retirement-report` | レポート作成を実行 |
 
 ## 手順
 
-VS Code の GitHub Copilot Chat で、エージェント **`azure-retirement-analyst`** を選択（または `/azure-retirement-report` を実行）する。
+VS Code（Copilot ハーネス）または GitHub Copilot app で、エージェント **`azure-retirement-analyst`** を選択（または `/azure-retirement-report` を実行）する。
 エージェントは次の手順 1 → 8 を進める。**手順 2 の最終承認までファイルを書かず、収集も開始しない**。承認後はエラーが無い限り自律的に完走する（件数が多くても止まらない）。
 決定論的な処理は同梱ツール [`tools/retirement_tool.py`](tools/README.md) のサブコマンドで行い、エージェントは判断（範囲の承認・本文の抽出・同一対象の判定・総評・レビュー）だけを担う。中断した場合は `status` で現在地と次の操作を確認して再開できる。
 

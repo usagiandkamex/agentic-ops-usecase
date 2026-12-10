@@ -20,20 +20,19 @@
 
 - 対象 Azure サブスクリプションへの **Reader（読み取り）権限**（コスト分析には Cost Management Reader 相当を推奨）。
 - 分析基盤として **Azure MCP ツール** が利用できること（推奨）。
-  - 本リポジトリには [.vscode/mcp.json](../../.vscode/mcp.json) に **Azure MCP Server の定義を同梱**している。
-    VS Code でワークスペースを開くとサーバ起動の確認を求められ（強制ではない）、起動後にツールとして利用できる。
+  - 本リポジトリには [.mcp.json](../../.mcp.json) に **Azure MCP Server の読み取り専用定義（`azureMcp`）を同梱**している。
+    各クライアントで起動・信頼・実際のツールを確認する（[共通設定](../../docs/copilot-clients.md)）。
   - 利用前に **`az login`** で Azure に認証する（MCP サーバはローカルの資格情報を自動検出する）。
   - 利用できない場合は **Azure CLI (`az`)** を代替として使用する。
-- VS Code + GitHub Copilot 拡張機能。
+- VS Code（Copilot ハーネス）または GitHub Copilot app。
 
 > 本ユースケースは既定で **読み取り専用（分析）** です。設定変更・削除などの破壊的操作は行いません。
 
 ## 利用するエージェント
 
-エージェント/プロンプト/インストラクションの実体は、VS Code が自動検出できるよう
-リポジトリ直下の `.github/` 配下に配置しています（本ユースケースは `001-` プレフィックスで識別）。
+エージェント / スキル / インストラクションの実体は両クライアント共通の `.github/` 配下に配置しています。
 
-| 種別 | ファイル | VS Code での呼び出し | 役割 |
+| 種別 | ファイル | 呼び出し | 役割 |
 | --- | --- | --- | --- |
 | Orchestrator | [.github/agents/001-azure-resource-analyst.agent.md](../../.github/agents/001-azure-resource-analyst.agent.md) | エージェント選択 `azure-resource-analyst` | 対象・観点の承認、並列委譲、ゲート、統合、完了報告 |
 | Collector | [.github/agents/001-resource-collector.agent.md](../../.github/agents/001-resource-collector.agent.md) | 直接呼び出し不可 | 共通リソースと実トポロジの READ 収集、`findings.json` 初期化 |
@@ -44,15 +43,15 @@
 | Specialist（性能） | [.github/agents/001-performance-specialist.agent.md](../../.github/agents/001-performance-specialist.agent.md) | 直接呼び出し不可 | Performance Efficiency の評価と専有中間 JSON |
 | Report Writer | [.github/agents/001-report-writer.agent.md](../../.github/agents/001-report-writer.agent.md) | 直接呼び出し不可 | 統合済み findings から HTML を生成・独立レビュー |
 | インストラクション | [.github/instructions/001-azure-ops.instructions.md](../../.github/instructions/001-azure-ops.instructions.md) | 自動適用 | Azure 分析時の共通ルール（読み取り専用・プレースホルダ化など） |
-| プロンプト（信頼性） | [.github/prompts/001-reliability-analysis.prompt.md](../../.github/prompts/001-reliability-analysis.prompt.md) | `/azure-reliability-analysis` | 信頼性・可用性の観点で分析 |
-| プロンプト（セキュリティ） | [.github/prompts/001-security-analysis.prompt.md](../../.github/prompts/001-security-analysis.prompt.md) | `/azure-security-analysis` | セキュリティの観点で分析 |
-| プロンプト（コスト最適化） | [.github/prompts/001-cost-analysis.prompt.md](../../.github/prompts/001-cost-analysis.prompt.md) | `/azure-cost-analysis` | コスト最適化の観点で分析 |
-| プロンプト（オペレーショナルエクセレンス） | [.github/prompts/001-opex-analysis.prompt.md](../../.github/prompts/001-opex-analysis.prompt.md) | `/azure-opex-analysis` | 監視・ガバナンス・運用性の観点で分析 |
-| プロンプト（パフォーマンス効率） | [.github/prompts/001-performance-analysis.prompt.md](../../.github/prompts/001-performance-analysis.prompt.md) | `/azure-performance-analysis` | パフォーマンス効率の観点で分析 |
+| スキル（信頼性） | [SKILL.md](../../.github/skills/azure-reliability-analysis/SKILL.md) | `/azure-reliability-analysis` | 信頼性・可用性の観点で分析 |
+| スキル（セキュリティ） | [SKILL.md](../../.github/skills/azure-security-analysis/SKILL.md) | `/azure-security-analysis` | セキュリティの観点で分析 |
+| スキル（コスト最適化） | [SKILL.md](../../.github/skills/azure-cost-analysis/SKILL.md) | `/azure-cost-analysis` | コスト最適化の観点で分析 |
+| スキル（オペレーショナルエクセレンス） | [SKILL.md](../../.github/skills/azure-opex-analysis/SKILL.md) | `/azure-opex-analysis` | 監視・ガバナンス・運用性の観点で分析 |
+| スキル（パフォーマンス効率） | [SKILL.md](../../.github/skills/azure-performance-analysis/SKILL.md) | `/azure-performance-analysis` | パフォーマンス効率の観点で分析 |
 
 ## 手順
 
-まず VS Code の GitHub Copilot Chat で、Orchestrator **`azure-resource-analyst`** を選択する（単一観点だけなら観点別プロンプト `/azure-cost-analysis` 等を使ってもよい）。
+まず VS Code（Copilot ハーネス）または GitHub Copilot app で、Orchestrator **`azure-resource-analyst`** を選択する（単一観点だけなら観点別スキル `/azure-cost-analysis` 等を使ってもよい）。
 以降、Orchestrator は次の **実行プロセス（手順 1 → 7）** を進める。**手順 1・2 の同意が得られるまでデータ収集・分析は開始しない**。承認後は、エラー・ブロッカーが無い限り追加質問せず手順 3〜7 を完走する。
 
 | 手順 | 内容 | インプット | アウトプット |

@@ -1,8 +1,11 @@
 ---
 name: 'azure-availability-report'
 description: 'Azure で構築されたシステムの定期稼働報告（可用性・SLA・稼働率・インシデント・運用点検）を読み取り専用で作成する。'
-agent: 'azure-availability-reporter'
 ---
+
+## 起動と委譲
+
+VS Code（Copilot ハーネス）と GitHub Copilot app 用の入口。`azure-availability-reporter` を選択済みならこの本文をそのまま実行する。それ以外は `agent` の委譲ツールで同エージェントに利用者の入力と以下の本文を渡す。見つからなければ代行せず停止し、利用者に同エージェントでの開始を案内する。対象・期間の承認前に報告用データを収集しない。委譲前には質問せず、承認は同エージェントが取得する。
 
 # 定期稼働報告（Availability Report）
 
@@ -29,6 +32,8 @@ IPA「非機能要求グレード2018」の **可用性** / **運用・保守性
 - `operations.html`: 運用点検チェックリスト（監視カバレッジ / バックアップ設定 / 冗長構成）＋ 非機能要求グレード 項目マッピング
 
 稼働率は情報源の粒度に依存する **目安** と明記し、**SLA 目標はシステム自身の目標値（`sla-targets.csv` 入力・非機能要求グレードで定義）** と突き合わせます（Azure 公表 SLA で代替しない・未入力は「未入力（要指定）」表示で達成判定しない）。是正が必要な項目は **推奨アクション** として提示するに留め、変更は行いません。
+
+各情報源の取得可能期間・欠損・取得失敗を明示する。現在の Resource Health やイベント 0 件から期間全体の無障害・100%・SLA 達成を推定しない。対象期間の証拠が不十分なら全期間稼働率は null、SLA は未判定とし、部分期間の観測値とは区別する。詳細な項目と集計条件は [エージェント定義](../../agents/004-azure-availability-reporter.agent.md) に従う。
 
 成果物は `report-template/*` を `read_file` で読み、`findings.json` の実データで `{{TOKEN}}` と `BEGIN/END` 区域を置換して生成します（HTML/CSV を自作しない・生成スクリプトを作らない）。分析結果は `usecases/004-availability-report/reports/<YYYYMMDD-HHmmss>/`（フォルダ）に保存します。ローカル限定なので `<...>` は実値に置換。保存前にトークン残存・SECTION アンカー・空セクション・サマリ整合・CSV の BOM をレビュー。同日複数回でも上書きせず、コミットはしない。
 

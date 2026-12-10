@@ -1,8 +1,11 @@
 ---
 name: 'azure-cost-analysis'
 description: 'Azure リソースをコスト最適化の観点で読み取り専用分析する。'
-agent: 'azure-resource-analyst'
 ---
+
+## 起動と委譲
+
+VS Code（Copilot ハーネス）と GitHub Copilot app 用の入口。`azure-resource-analyst` を選択済みならこの本文をそのまま実行する。それ以外は `agent` の委譲ツールで同エージェントに利用者の入力と以下の本文を渡す。見つからなければ代行せず停止し、利用者に同エージェントでの開始を案内する。対象・観点の承認前に分析用データを収集しない。委譲前には質問せず、承認は Orchestrator が取得する。
 
 # コスト最適化分析（Cost Optimization Analysis）
 

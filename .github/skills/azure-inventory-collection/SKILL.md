@@ -1,14 +1,17 @@
 ---
 name: 'azure-inventory-collection'
 description: 'Azure の対象 RG 内の全リソースを読み取り専用で棚卸し、OS/ランタイム/エンジン版数を findings.json に一覧化する。'
-agent: 'azure-config-inventory-analyst'
 ---
+
+## 起動と委譲
+
+VS Code（Copilot ハーネス）と GitHub Copilot app 用の入口。`azure-config-inventory-analyst` を選択済みならこの本文をそのまま実行する。それ以外は `agent` の委譲ツールで同エージェントに利用者の入力と以下の本文を渡す。見つからなければ代行せず停止し、利用者に同エージェントでの開始を案内する。承認前はスコープ解決と収集能力判別だけを行い、棚卸収集を開始しない。委譲前には質問せず、承認は Orchestrator が取得する。
 
 # 構成管理棚卸（Inventory Collection）
 
 対象の Azure テナント / サブスクリプション / RG 内の**全リソース**を **READ 専用**で棚卸し、
 各リソースの **OS / ランタイム / エンジン版数**を `findings.json` に一覧化する。
-共通ルール（READ 専用・出力仕様・カテゴリ等）はエージェント定義 [002-config-inventory-analyst.agent.md](../agents/002-config-inventory-analyst.agent.md) に従う。
+共通ルール（READ 専用・出力仕様・カテゴリ等）はエージェント定義 [002-config-inventory-analyst.agent.md](../../agents/002-config-inventory-analyst.agent.md) に従う。
 
 ## このプロンプトの位置づけ
 
@@ -19,7 +22,7 @@ agent: 'azure-config-inventory-analyst'
 
 ## 実行（委譲・重要）
 
-**本プロンプトのバインド先はオーケストレーター `azure-config-inventory-analyst`**。このフェーズの実処理（棚卸収集＝findings.json 確定）は **collector（`azure-inventory-collector`）へ委譲**して行い、**オーケストレーターは自分で収集・照合・判定を実行しない**（① スコープ解決 → ② 収集能力判別 → ③ 単一承認 → ⑤ collector へ委譲 → 収集ゲート G1〜G3 合格の検証、の順）。collector は質問ツールを持たないため承認後は**無停止・並列で走り切る**。**手順・判定基準・並列化/fetch 台帳・EOL/CVE のソース決定論ルーティングの正典は [002-inventory-collector.agent.md](../agents/002-inventory-collector.agent.md)**（本プロンプトには詳細を重複記載しない）。
+**本スキルの委譲先はオーケストレーター `azure-config-inventory-analyst`**。このフェーズの実処理（棚卸収集＝findings.json 確定）は **collector（`azure-inventory-collector`）へ委譲**して行い、**オーケストレーターは自分で収集・照合・判定を実行しない**（① スコープ解決 → ② 収集能力判別 → ③ 単一承認 → ⑤ collector へ委譲 → 収集ゲート G1〜G3 合格の検証、の順）。承認後はブロッカーがなければ無停止・並列で完走する。**手順・判定基準・並列化/fetch 台帳・EOL/CVE のソース決定論ルーティングの正典は [002-inventory-collector.agent.md](../../agents/002-inventory-collector.agent.md)**（本スキルには詳細を重複記載しない）。
 
 ## 出力（`findings.json`）
 

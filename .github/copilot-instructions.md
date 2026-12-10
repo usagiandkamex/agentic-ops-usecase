@@ -30,8 +30,12 @@ applyTo: '**'
 ## リポジトリ構成
 
 - `docs/` : 共通ドキュメントとユースケース雛形。
-- `usecases/<name>/` : ユースケース単位。`agents/`（チャットモード）、
-  `prompts/`（プロンプト）、`instructions/`（インストラクション）を含む。
+- `.github/agents/`・`.github/skills/`・`.github/instructions/` : VS Code（Copilot ハーネス）と GitHub Copilot app が共有するエージェント・入口スキル・指針。
+- `usecases/<name>/` : ユースケース単位の説明・レポートテンプレート・同梱ツール。
+- MCP の共有設定はルート `.mcp.json`。実行環境と制限は [共通設定](../docs/copilot-clients.md) に従う。
+- 分析を開始する際も、対応する `.github/instructions/<NNN>-*.instructions.md` を明示して読み込む。パス別の自動適用だけに依存しない。
+- 質問・承認は実行ホストで利用可能な質問ツールを優先し、未提供なら番号付き選択肢で回答を待つ。エディター固有ツールを必須にせず、未回答・キャンセルを承認とみなさない。
+- 本文中の `read_file` / `create_file` / `replace_string_in_file` は特定エディターのツール名を必須とする指定ではなく、ホストの `read` / `edit` による読取・新規作成・既存編集を意味する。利用可能な同等ツールで「初回のみ作成・以降編集」等の契約を守る。同等ツールが無ければ停止し、端末・生成スクリプトへ迂回しない。`run_in_terminal` も `execute` の端末実行を指し、許可された用途は各指針に限定する。
 
 ## 共通指針と個別仕様の分離（徹底）
 

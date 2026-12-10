@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <!--
   architecture.html テンプレート（ユースケース 003）— 送信元（IP/URL）→ 経路上で実際に通過する制御レイヤ → 対象リソース、の経路図（ホップ図）。
-  重要（経路図の方針）: 図（.flow）には「送信元から対象までの間で実際に通過するホップのみ」を残す。すなわち 送信元ノード（dec-Node）＋ applicable かつ decision が Allow/Deny のレイヤ（dec-Allow/dec-Deny）＋ 対象ノード（dec-Node）だけを HOP_ITEMS に出す。
-  適用外（applicable=false または decision=NA）のレイヤは図に描かず、下の「経路上に存在しない制御」セクション（NOT_ON_PATH_ITEMS）に文章で理由を記載する。
-  区域: HOP_ITEMS（通過ホップを順に複製: ラベル / 種別 / 判定。dec-Allow|dec-Deny|dec-Node のみ・dec-NA は出さない）／ NOT_ON_PATH_ITEMS（経路上に存在しない制御を文章で列挙: レイヤ名 / 理由）。
-  空セクションの扱い（重要）: HOP_ITEMS が 0 件になることは無い（最低でも送信元・対象の 2 ノード）。NOT_ON_PATH_ITEMS が 0 件（すべての制御が経路上に存在）なら、下記フォールバック行を 1 行だけ出す: <li class="empty">該当なし（すべての制御レイヤが経路上に存在します）。</li>
+  重要（経路図の方針）: HOP_ITEMS は送信元（dec-Node）＋applicable レイヤ（Allow/Deny/Unknown）＋対象（dec-Node）。Unknown は「確認不可・経路候補」と明示し、通過を断定しない。pathResolved=false は OVERALL_REASON に明示する。
+  非適用確認済み（applicable=false かつ decision=NA）のみ NOT_ON_PATH_ITEMS へ理由付きで列挙する。Unknown を適用外へ移さない。
+  区域: HOP_ITEMS（dec-Allow|dec-Deny|dec-Unknown|dec-Node・dec-NA は出さない）／ NOT_ON_PATH_ITEMS（レイヤ名 / 理由）。
+  空セクションの扱い: HOP_ITEMS は最低でも送信元・対象の 2 ノード。NOT_ON_PATH_ITEMS が 0 件なら <li class="empty">該当なし（非適用と確認された制御はありません）。</li> を 1 回だけ出す。
   このテンプレは参照元。read_file で読み置換・ホップ複製だけで完成させ create_file で 1 回書き出す（複製→編集しない・生成スクリプト不要）。<style>・<span class="crumb">・<footer> を削除・簡略化しない。
   <!-- SECTION: name --> アンカーは必須マーカー（path-diagram / not-on-path）。削除・改名しない（検証ゲートが残存を機械チェックする）。
   出力に {{...}} や BEGIN/END マーカー、この先頭コメントを残さないこと。
-  トークン: DIRECTION / OVERALL_DECISION / SOURCE_LABEL / TARGET_LABEL
+  トークン: DIRECTION / OVERALL_DECISION_LABEL / OVERALL_REASON / SOURCE_LABEL / TARGET_LABEL
 -->
 <html lang="ja">
 <head>
@@ -34,6 +34,7 @@
   .hop .dec{display:inline-block;margin-top:8px;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;color:#fff}
   .hop.dec-Allow{border-left:5px solid var(--good)}.hop.dec-Allow .dec{background:var(--good)}
   .hop.dec-Deny{border-left:5px solid var(--bad)}.hop.dec-Deny .dec{background:var(--bad)}
+  .hop.dec-Unknown{border-left:5px dashed var(--warn)}.hop.dec-Unknown .dec{background:var(--warn);color:var(--tx)}
   .hop.dec-NA{border-left:5px solid var(--sub)}.hop.dec-NA .dec{background:var(--sub)}
   .hop.dec-Node{border-left:5px solid var(--dark)}.hop.dec-Node .dec{background:var(--dark)}
   .arrow{display:flex;align-items:center;padding:0 6px;color:var(--sub);font-size:22px;font-weight:700}
@@ -59,11 +60,13 @@
   </nav>
 
   <!-- SECTION: path-diagram -->
-  <h2>通信経路（{{DIRECTION}}）— 総合判定: {{OVERALL_DECISION}}</h2>
-  <p class="note">送信元（{{SOURCE_LABEL}}）から対象（{{TARGET_LABEL}}）までの間で、<b>実際に通過する制御レイヤ（許可 / 拒否）とノードのみ</b>を順に示す。経路上に存在しない（適用外）制御は図に描かず、下の「経路上に存在しない制御」に文章で記載する。各ホップの色帯はそのレイヤの判定（緑=許可 / 赤=拒否）。</p>
+  <h2>通信経路（{{DIRECTION}}）— 総合判定: {{OVERALL_DECISION_LABEL}}</h2>
+  <p class="note">送信元（{{SOURCE_LABEL}}）から対象（{{TARGET_LABEL}}）までの制御と未確認の経路候補を示す。Unknown は確認不可であり、実際の通過を保証しない。非適用確認済みの NA のみ下に列挙する。</p>
+  <p class="note">総合根拠・未解決事項: {{OVERALL_REASON}}</p>
   <div class="legend">
     <span><i style="background:#107C10"></i>許可（Allow）</span>
     <span><i style="background:#D13438"></i>拒否（Deny）</span>
+    <span><i style="background:#F7A600"></i>判定不可・経路候補（Unknown）</span>
     <span><i style="background:#243A5E"></i>ノード（送信元 / 対象）</span>
   </div>
   <div class="flow">
@@ -76,7 +79,7 @@
     <div class="arrow">&rarr;</div>
     <!-- END HOP_ITEMS -->
   </div>
-  <p class="note">図には送信元・対象ノードと、経路上で実際に評価された許可/拒否レイヤのみを表示する（適用外レイヤは図に含めない）。最後のホップ（対象リソース）の後の矢印は出力時に削除する（末尾の余分な <code>&rarr;</code> を残さない）。総合判定はいずれかのレイヤが拒否なら「拒否」（全レイヤ許可で「許可」）。</p>
+  <p class="note">図には送信元・対象と Allow/Deny/Unknown を表示する（NA は含めない）。矢印は評価順であり未解決経路の接続証明ではない。最後の対象ノードの後に矢印は出さない。総合は確定 Deny 優先、なければ未知・未解決・全 NA/空経路は Unknown、経路解決済みで必要全レイヤの許可を確認した場合のみ Allowed。</p>
 
   <!-- SECTION: not-on-path -->
   <h2>経路上に存在しない制御（適用外・図には非表示）</h2>
