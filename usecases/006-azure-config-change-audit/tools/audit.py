@@ -358,7 +358,7 @@ def arm_get(url: str, subscription: str) -> object:
         except (URLError, TimeoutError, ConnectionError, IncompleteRead):
             pass
         except HTTPException:
-            fail("arm_request_failed")
+            raise AuditError("arm_request_failed") from None
         except (OSError, ValueError):
             fail("arm_request_failed")
         else:

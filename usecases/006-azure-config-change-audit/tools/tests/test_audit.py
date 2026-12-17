@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 import unittest
 import uuid
 from pathlib import Path
@@ -504,6 +505,15 @@ class AuditTest(unittest.TestCase):
         sleep.assert_not_called()
         (failed,) = self.scope_dir().glob("*/failed.json")
         self.assertEqual(json.loads(failed.read_text(encoding="utf-8")), expected)
+        with mock.patch.object(audit.shutil, "which", return_value="az"), \
+             mock.patch.object(audit, "azure_token", return_value="local-token"), \
+             mock.patch.object(audit, "build_opener", return_value=opener):
+            try:
+                audit.arm_get(audit.list_url(SUB, GROUP, "firewall"), SUB)
+            except audit.AuditError as exc:
+                self.assertNotIn("sensitive-response", "".join(traceback.format_exception(exc)))
+            else:
+                self.fail("AuditError was not raised")
 
     def test_exhausted_arm_attempts_report_failure_without_replacing_baseline(self):
         first = self.run_snapshot()
