@@ -1,6 +1,7 @@
 """Focused tests; no Azure requests are made."""
 import copy
 import contextlib
+from http.client import HTTPResponse, IncompleteRead
 import io
 import json
 import shutil
@@ -215,6 +216,31 @@ class AuditTest(unittest.TestCase):
             audit.write_existing_draft(self.root, SUB, GROUP, ref)
         self.assertFalse(draft.exists())
 
+    def test_draft_rejects_missing_alias_for_deleted_entity_without_leaking_identity(self):
+        self.run_snapshot()
+        self.data["ruleCollectionGroups"][0]["properties"]["ruleCollections"][0]["rules"] = []
+        result = self.run_snapshot()
+        ref = result["changes"][0]["evidence"]["baseline"]
+        current_dir = next(p for p in self.scope_dir().glob("*-run-*") if audit.run_token(p.name) != ref)
+        current_ref = audit.run_token(current_dir.name)
+        draft = current_dir / "issue-draft.md"
+        draft.unlink()
+        snapshot_path = current_dir / "snapshot.json"
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        deleted_alias = next(key for key in snapshot["aliases"] if key.startswith("rule|"))
+        del snapshot["aliases"][deleted_alias]
+        snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict("os.environ", {"AUDIT_SUBSCRIPTION_ID": SUB, "AUDIT_RESOURCE_GROUP": GROUP}), \
+             mock.patch.object(sys, "argv", ["audit.py", "--approved", "--draft-run", current_ref]), \
+             mock.patch.object(audit, "verify_store", return_value=self.root), \
+             contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            self.assertEqual(audit.main(), 1)
+        self.assertEqual(json.loads(stdout.getvalue()),
+                         {"version": 1, "status": "indeterminate", "error": "invalid_record"})
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertFalse(draft.exists())
+
     def test_draft_skips_incompatible_snapshots_but_rejects_invalid_versions(self):
         self.run_snapshot()
         baseline_dir = next(self.scope_dir().glob("*-run-*"))
@@ -353,6 +379,28 @@ class AuditTest(unittest.TestCase):
         with self.assertRaisesRegex(audit.AuditError, "invalid_record"):
             self.run_snapshot()
 
+    def test_baseline_skips_incompatible_snapshot_before_marker_validation(self):
+        first = self.run_snapshot()
+        baseline_dir = next(self.scope_dir().glob("*-run-*"))
+        incompatible = self.scope_dir() / ("run-" + uuid.uuid4().hex)
+        shutil.copytree(baseline_dir, incompatible)
+        snapshot_path = incompatible / "snapshot.json"
+        marker_path = incompatible / "complete.json"
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        marker = json.loads(marker_path.read_text(encoding="utf-8"))
+        for field, value in (("version", audit.VERSION + 1), ("apiVersion", "old")):
+            with self.subTest(field=field):
+                snapshot_path.write_text(json.dumps(dict(snapshot, **{field: value})), encoding="utf-8")
+                marker_path.write_text(json.dumps(dict(marker, version=audit.VERSION + 1)), encoding="utf-8")
+                selected, _ = audit.baseline_for(self.scope_dir(), audit.scope_hash_for(SUB, GROUP))
+                self.assertEqual(selected["endedAt"], first["comparison"]["current"])
+        snapshot_path.write_text(json.dumps(dict(snapshot, version=True)), encoding="utf-8")
+        with self.assertRaisesRegex(audit.AuditError, "^invalid_record$"):
+            audit.baseline_for(self.scope_dir(), audit.scope_hash_for(SUB, GROUP))
+        snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
+        with self.assertRaisesRegex(audit.AuditError, "^invalid_record$"):
+            audit.baseline_for(self.scope_dir(), audit.scope_hash_for(SUB, GROUP))
+
     def test_baseline_tie_breaks_by_run_reference(self):
         fixed = "2026-12-17T02:19:00.000000Z"
         with mock.patch.object(audit, "now", return_value=fixed):
@@ -415,6 +463,47 @@ class AuditTest(unittest.TestCase):
         token.assert_called_once_with("az", SUB)
         self.assertEqual([call.args[0].full_url for call in opener.open.call_args_list], [url] * 3)
         self.assertEqual(sleep.call_args_list, [mock.call(5), mock.call(2)])
+
+    def test_arm_get_retries_incomplete_read(self):
+        url = audit.list_url(SUB, GROUP, "firewall")
+        opener = mock.Mock()
+        opener.open.side_effect = [
+            IncompleteRead(b"partial"),
+            contextlib.nullcontext(io.BytesIO(b'{"value": []}')),
+        ]
+        with mock.patch.object(audit.shutil, "which", return_value="az"), \
+             mock.patch.object(audit, "azure_token", return_value="local-token"), \
+             mock.patch.object(audit, "build_opener", return_value=opener), \
+             mock.patch.object(audit.time, "sleep") as sleep:
+            self.assertEqual(audit.arm_get(url, SUB), {"value": []})
+        self.assertEqual(opener.open.call_count, 2)
+        sleep.assert_called_once_with(1)
+
+    def test_bad_http_status_line_is_anonymous_cli_error(self):
+        def malformed_response(*args, **kwargs):
+            socket = mock.Mock()
+            socket.makefile.return_value = io.BytesIO(b"sensitive-response\r\n")
+            HTTPResponse(socket).begin()
+
+        opener = mock.Mock()
+        opener.open.side_effect = malformed_response
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict("os.environ", {"AUDIT_SUBSCRIPTION_ID": SUB, "AUDIT_RESOURCE_GROUP": GROUP}), \
+             mock.patch.object(sys, "argv", ["audit.py", "--approved"]), \
+             mock.patch.object(audit, "verify_store", return_value=self.root), \
+             mock.patch.object(audit.shutil, "which", return_value="az"), \
+             mock.patch.object(audit, "azure_token", return_value="local-token"), \
+             mock.patch.object(audit, "build_opener", return_value=opener), \
+             mock.patch.object(audit.time, "sleep") as sleep, \
+             contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            self.assertEqual(audit.main(), 1)
+        expected = {"version": 1, "status": "indeterminate", "error": "arm_request_failed"}
+        self.assertEqual(json.loads(stdout.getvalue()), expected)
+        self.assertEqual(stderr.getvalue(), "")
+        opener.open.assert_called_once()
+        sleep.assert_not_called()
+        (failed,) = self.scope_dir().glob("*/failed.json")
+        self.assertEqual(json.loads(failed.read_text(encoding="utf-8")), expected)
 
     def test_exhausted_arm_attempts_report_failure_without_replacing_baseline(self):
         first = self.run_snapshot()

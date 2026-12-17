@@ -5,7 +5,7 @@ import argparse
 import contextlib
 import datetime as dt
 import hashlib
-from http.client import IncompleteRead
+from http.client import HTTPException, IncompleteRead
 import json
 import os
 from pathlib import Path
@@ -357,6 +357,8 @@ def arm_get(url: str, subscription: str) -> object:
                 delay = max(delay, int(seconds))
         except (URLError, TimeoutError, ConnectionError, IncompleteRead):
             pass
+        except HTTPException:
+            fail("arm_request_failed")
         except (OSError, ValueError):
             fail("arm_request_failed")
         else:
@@ -629,7 +631,10 @@ def hierarchy(entity: dict, lookup: dict[str, dict], aliases: dict[str, str], sc
     parts = []
     current: dict | None = entity
     while current is not None:
-        parts.append(aliases[current["kind"] + "|" + current["identity"]])
+        alias = aliases.get(current["kind"] + "|" + current["identity"])
+        if alias is None:
+            fail("invalid_record")
+        parts.append(alias)
         current = lookup.get(current["parent"]) if current["parent"] is not None else None
     return "/".join([scope_alias] + list(reversed(parts)))
 
@@ -699,14 +704,14 @@ def baseline_for(scope_dir: Path, scope_hash: str) -> tuple[dict | None, str | N
         marker = run / "complete.json"
         if not marker.exists():
             continue
+        snapshot_data = load_json(run / "snapshot.json")
+        if not compatible_snapshot(snapshot_data):
+            continue
         commit = load_json(marker)
         if not isinstance(commit, dict) or set(commit) != {"version", "resultStatus"}:
             fail("invalid_record")
         if commit["version"] != VERSION or commit["resultStatus"] not in {"no_baseline", "no_changes", "changes_detected"}:
             fail("invalid_record")
-        snapshot_data = load_json(run / "snapshot.json")
-        if not compatible_snapshot(snapshot_data):
-            continue
         snapshot = validate_snapshot(snapshot_data, scope_hash)
         result = load_json(run / "result.json")
         validate_result(result)
