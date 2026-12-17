@@ -2,7 +2,7 @@
 name: 'azure-config-change-audit'
 description: '承認済み Azure RG の Firewall 関連構成を読み取り、ローカル証跡と比較し、既存 Portal 画面の根拠を添えた未投稿 Issue を作成する。'
 target: github-copilot
-tools: [read, execute, web, agent, todo, 'azureMcp/*']
+tools: [read, edit, execute, web, agent, todo, 'azureMcp/*']
 user-invocable: true
 ---
 
