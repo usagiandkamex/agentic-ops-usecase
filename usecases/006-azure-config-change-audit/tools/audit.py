@@ -519,6 +519,7 @@ def validate_entities(entities: object) -> list[dict]:
     if not isinstance(entities, list):
         fail("invalid_record")
     keys: set[tuple[str, str]] = set()
+    identities: set[str] = set()
     for entity in entities:
         if not isinstance(entity, dict) or set(entity) not in (
             {"kind", "identity", "parent", "values"},
@@ -550,9 +551,10 @@ def validate_entities(entities: object) -> list[dict]:
         }:
             fail("invalid_record")
         key = (kind, entity["identity"])
-        if key in keys:
+        if entity["identity"] in identities:
             fail("duplicate_identity")
         keys.add(key)
+        identities.add(entity["identity"])
     parents = {"group": "policy", "collection": "group", "rule": "collection"}
     by_key = {(e["kind"], e["identity"]): e for e in entities}
     for entity in entities:

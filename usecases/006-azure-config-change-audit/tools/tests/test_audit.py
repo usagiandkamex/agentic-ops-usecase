@@ -422,6 +422,29 @@ class AuditTest(unittest.TestCase):
         with self.assertRaises(audit.AuditError):
             self.run_snapshot()
 
+    def test_baseline_rejects_cross_kind_identity_collision(self):
+        self.run_snapshot()
+        snapshot_path = next(self.scope_dir().glob("*-run-*/snapshot.json"))
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        policy = next(e for e in snapshot["entities"] if e["kind"] == "policy")
+        group = next(e for e in snapshot["entities"] if e["kind"] == "group")
+        collection = next(e for e in snapshot["entities"] if e["kind"] == "collection")
+        collection["parent"] = policy["identity"]
+        group["identity"] = policy["identity"]
+        group["parent"] = policy["identity"]
+        group.pop("displayName")
+        snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict("os.environ", {"AUDIT_SUBSCRIPTION_ID": SUB, "AUDIT_RESOURCE_GROUP": GROUP}), \
+             mock.patch.object(sys, "argv", ["audit.py", "--approved"]), \
+             mock.patch.object(audit, "verify_store", return_value=self.root), \
+             contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            self.assertEqual(audit.main(), 1)
+        self.assertEqual(json.loads(stdout.getvalue()),
+                         {"version": 1, "status": "indeterminate", "error": "duplicate_identity"})
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertEqual(len(list(self.scope_dir().glob("*-run-*"))), 1)
+
     def test_next_link_validation_and_loop(self):
         url = audit.list_url(SUB, GROUP, "firewall")
         with self.assertRaises(audit.AuditError):
