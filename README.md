@@ -31,7 +31,8 @@ IT 運用（Ops）の実務課題を、GitHub Copilot を中心としたエー�
     ├── 002-config-inventory-vulnerability/ ユースケースの説明・索引(README)
     ├── 003-network-access-evaluation/      ユースケースの説明・索引(README)
     ├── 004-availability-report/            ユースケースの説明・索引(README)
-    └── 005-azure-retirement-report/        ユースケースの説明・索引(README)
+    ├── 005-azure-retirement-report/        ユースケースの説明・索引(README)
+    └── 006-azure-config-change-audit/       ユースケースの説明・索引(README)
 ```
 
 > エージェント・インストラクションは `<NNN>-` プレフィックスでユースケースを紐付けます。スキルはコマンド名と同じディレクトリ名に置きます。`usecases/<NNN>-<name>/README.md` は人が読む索引です。
@@ -45,6 +46,7 @@ IT 運用（Ops）の実務課題を、GitHub Copilot を中心としたエー�
 | 003 ネットワークアクセス可否評価 | 対象リソース × パブリック IP/URL × 方向（インバウンド/アウトバウンド）の通信可否を、経路上の全制御レイヤ（NSG / App Service アクセス制限 / Azure Firewall+UDR / 境界 / PaaS FW）で読み取り専用に横断判定し、期待状態への変更提案（az/Bicep）を提示する | [usecases/003-network-access-evaluation](usecases/003-network-access-evaluation/README.md) |
 | 004 Azure 定期稼働報告 | IPA「非機能要求グレード2018」の可用性・運用保守性項目に基づき、指定期間の可用性・SLA 達成状況・稼働率・インシデント・運用点検を読み取り専用で集計し、定期稼働報告を自動生成する | [usecases/004-availability-report](usecases/004-availability-report/README.md) |
 | 005 Azure リタイア情報レポート | Azure リソースにはアクセスせず、公開情報（Microsoft Release Communications MCP / Azure Updates）からリタイア情報のみを収集し、リタイア日・影響度（決定論ルール）・対応策を、カテゴリ / 製品 / 影響度 / 時期でフィルタできる単一 HTML ＋ CSV にまとめる | [usecases/005-azure-retirement-report](usecases/005-azure-retirement-report/README.md) |
+| 006 Azure 構成変更の検知・Azure Portal 照合 | 承認済み RG の Firewall 関連構成を記録・比較し、既知の差分と確認済み Portal 根拠を未投稿 Issue にまとめる | [usecases/006-azure-config-change-audit](usecases/006-azure-config-change-audit/README.md) |
 
 > 新しいユースケースを追加したら、この表に1行追記してください。
 
@@ -53,7 +55,7 @@ IT 運用（Ops）の実務課題を、GitHub Copilot を中心としたエー�
 1. 目的に近いユースケースを上の一覧から選び、その `README.md` を開く。
 2. [両クライアントの設定手順](docs/copilot-clients.md)に従い、VS Code の **Copilot** セッション、または GitHub Copilot app でリポジトリのルートを開く。
 3. 対応するエージェント（`.github/agents/`）を選択し、`/` メニューのスキル（`.github/skills/`）を実行する。スキル名・対象エージェントは各ユースケースの表を参照する。
-4. 対象と実行内容を確認して承認する。Azure は読み取り専用、005 は公開情報のみを利用する。
+4. 対象と実行内容を確認して承認する。Azure は読み取り専用、005 は公開情報のみを利用する。006 の実機証跡は公開リポジトリに追加しない。
 
 > Local 専用の `.prompt.md` ではなく、両クライアントで共通の `SKILL.md` を入口にします。認証・権限・ツールの有効性はクライアントごとに確認してください。実機受け入れ確認の未実施項目も[設定手順](docs/copilot-clients.md#受け入れ確認)に記載しています。
 
