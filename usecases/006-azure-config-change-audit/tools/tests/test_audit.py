@@ -362,6 +362,47 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(later["status"], "no_changes")
         self.assertEqual(later["comparison"]["baseline"], first["comparison"]["current"])
 
+    def test_completion_write_failure_removes_uncommitted_artifacts(self):
+        first = self.run_snapshot()
+        self.data["ruleCollectionGroups"][0]["properties"]["ruleCollections"][0]["rules"][0]["destinationPorts"] = ["80"]
+        entities = audit.collect(SUB, GROUP, fetcher(self.data))
+        write_json = audit.write_json
+        for after_write in (False, True):
+            with self.subTest(after_write=after_write):
+                def failing_write(path, value):
+                    if path.name == "complete.json":
+                        if after_write:
+                            write_json(path, value)
+                        raise OSError("sensitive local error")
+                    write_json(path, value)
+
+                stdout, stderr = io.StringIO(), io.StringIO()
+                before = set(self.scope_dir().glob("*-run-*"))
+                with mock.patch.dict("os.environ", {"AUDIT_SUBSCRIPTION_ID": SUB, "AUDIT_RESOURCE_GROUP": GROUP}), \
+                     mock.patch.object(sys, "argv", ["audit.py", "--approved"]), \
+                     mock.patch.object(audit, "verify_store", return_value=self.root), \
+                     mock.patch.object(audit, "collect", return_value=entities), \
+                     mock.patch.object(audit, "write_json", side_effect=failing_write), \
+                     contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    self.assertEqual(audit.main(), 1)
+                expected = {"version": 1, "status": "indeterminate", "error": "local_operation_failed"}
+                self.assertEqual(json.loads(stdout.getvalue()), expected)
+                self.assertEqual(stderr.getvalue(), "")
+                (failed_run,) = set(self.scope_dir().glob("*-run-*")) - before
+                self.assertEqual({p.name for p in failed_run.iterdir()}, {"snapshot.json", "failed.json"})
+                self.assertEqual(json.loads((failed_run / "failed.json").read_text(encoding="utf-8")), expected)
+                baseline, _ = audit.baseline_for(self.scope_dir(), audit.scope_hash_for(SUB, GROUP))
+                self.assertEqual(baseline["endedAt"], first["comparison"]["current"])
+
+    def test_draft_render_failure_removes_result(self):
+        self.run_snapshot()
+        self.data["ruleCollectionGroups"][0]["properties"]["ruleCollections"][0]["rules"][0]["destinationPorts"] = ["80"]
+        with mock.patch.object(audit, "render_draft", side_effect=audit.AuditError("invalid_record")):
+            with self.assertRaisesRegex(audit.AuditError, "^invalid_record$"):
+                self.run_snapshot()
+        (failed,) = self.scope_dir().glob("*-run-*/failed.json")
+        self.assertEqual({p.name for p in failed.parent.iterdir()}, {"snapshot.json", "failed.json"})
+
     def test_incomplete_run_not_promoted(self):
         first = self.run_snapshot()
         scope = self.scope_dir()

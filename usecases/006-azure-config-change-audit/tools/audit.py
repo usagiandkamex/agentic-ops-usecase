@@ -977,6 +977,7 @@ def run_audit(root: Path, subscription: str, resource_group: str, fetch=arm_get)
         ref = "run-" + uuid.uuid4().hex
         run_dir = checked_child(scope_dir, timestamped_run(started, ref))
         run_dir.mkdir()
+        pending = []
         try:
             entities = collect(subscription, resource_group, fetch)
             validate_entities(entities)
@@ -991,13 +992,25 @@ def run_audit(root: Path, subscription: str, resource_group: str, fetch=arm_get)
             write_json(run_dir / "snapshot.json", snapshot)
             result = compare(baseline, snapshot, prior_ref, ref)
             validate_result(result)
+            pending.append(run_dir / "result.json")
             write_json(run_dir / "result.json", result)
             if result["status"] == "changes_detected":
+                pending.append(run_dir / "issue-draft.md")
                 write_text(run_dir / "issue-draft.md", render_draft(result, baseline, snapshot, prior_ref, ref))
+            pending.append(run_dir / "complete.json")
             write_json(run_dir / "complete.json", {"version": VERSION, "resultStatus": result["status"]})
             return result
-        except AuditError as exc:
-            write_json(run_dir / "failed.json", {"version": VERSION, "status": "indeterminate", "error": str(exc)})
+        except (AuditError, OSError, ValueError, TypeError) as exc:
+            for path in reversed(pending):
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            error = str(exc) if isinstance(exc, AuditError) else "local_operation_failed"
+            try:
+                write_json(run_dir / "failed.json", {"version": VERSION, "status": "indeterminate", "error": error})
+            except (AuditError, OSError):
+                pass
             raise
 
 
