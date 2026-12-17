@@ -625,8 +625,7 @@ def allocate_aliases(entities: list[dict], baseline: dict | None) -> tuple[str, 
     return scope_alias, aliases
 
 
-def hierarchy(entity: dict, entities: list[dict], aliases: dict[str, str], scope_alias: str) -> str:
-    lookup = {item["identity"]: item for item in entities}
+def hierarchy(entity: dict, lookup: dict[str, dict], aliases: dict[str, str], scope_alias: str) -> str:
     parts = []
     current: dict | None = entity
     while current is not None:
@@ -647,13 +646,15 @@ def compare(baseline: dict | None, current: dict, prior_ref: str | None, current
     base["comparison"]["baseline"] = baseline["endedAt"]
     old = {(e["kind"], e["identity"]): e for e in baseline["entities"]}
     new = {(e["kind"], e["identity"]): e for e in current["entities"]}
+    old_lookup = {e["identity"]: e for e in baseline["entities"]}
+    new_lookup = {e["identity"]: e for e in current["entities"]}
     aliases = current["aliases"]
     rows = []
     for key in sorted(old.keys() | new.keys()):
         before, after = old.get(key), new.get(key)
         entity = after or before
         kind = entity["kind"]
-        alias = hierarchy(entity, current["entities"] if after else baseline["entities"], aliases, current["scopeAlias"])
+        alias = hierarchy(entity, new_lookup if after else old_lookup, aliases, current["scopeAlias"])
         previous = before["values"] if before else {}
         latest = after["values"] if after else {}
         fields = sorted(previous.keys() | latest.keys())
@@ -679,8 +680,16 @@ def compare(baseline: dict | None, current: dict, prior_ref: str | None, current
     return base
 
 
+def compatible_snapshot(data: object) -> bool:
+    if not isinstance(data, dict) or type(data.get("version")) is not int or not isinstance(
+        data.get("apiVersion"), str
+    ):
+        fail("invalid_record")
+    return data["version"] == VERSION and data["apiVersion"] == API_VERSION
+
+
 def baseline_for(scope_dir: Path, scope_hash: str) -> tuple[dict | None, str | None]:
-    candidates: list[tuple[str, dict, str]] = []
+    latest: tuple[str, dict, str] | None = None
     for run in scope_dir.iterdir():
         if run.name == ".lock":
             continue
@@ -696,22 +705,18 @@ def baseline_for(scope_dir: Path, scope_hash: str) -> tuple[dict | None, str | N
         if commit["version"] != VERSION or commit["resultStatus"] not in {"no_baseline", "no_changes", "changes_detected"}:
             fail("invalid_record")
         snapshot_data = load_json(run / "snapshot.json")
-        if not isinstance(snapshot_data, dict) or type(snapshot_data.get("version")) is not int or not isinstance(
-            snapshot_data.get("apiVersion"), str
-        ):
-            fail("invalid_record")
-        if snapshot_data["version"] != VERSION or snapshot_data["apiVersion"] != API_VERSION:
+        if not compatible_snapshot(snapshot_data):
             continue
         snapshot = validate_snapshot(snapshot_data, scope_hash)
         result = load_json(run / "result.json")
         validate_result(result)
-        if result["status"] != commit["resultStatus"]:
+        if result["status"] != commit["resultStatus"] or result["comparison"]["current"] != snapshot["endedAt"]:
             fail("invalid_record")
-        candidates.append((snapshot["endedAt"], snapshot, ref))
-    if not candidates:
+        if latest is None or (snapshot["endedAt"], ref) > (latest[0], latest[2]):
+            latest = (snapshot["endedAt"], snapshot, ref)
+    if latest is None:
         return None, None
-    candidates.sort(key=lambda x: (x[0], x[2]))
-    _, snapshot, ref = candidates[-1]
+    _, snapshot, ref = latest
     return snapshot, ref
 
 
@@ -801,11 +806,13 @@ def render_draft(result: dict, baseline: dict, current: dict, prior_ref: str, cu
         fail("invalid_record")
     old = {(e["kind"], e["identity"]): e for e in baseline["entities"]}
     new = {(e["kind"], e["identity"]): e for e in current["entities"]}
+    old_lookup = {e["identity"]: e for e in baseline["entities"]}
+    new_lookup = {e["identity"]: e for e in current["entities"]}
     mapped: dict[str, tuple[dict, dict | None, dict | None]] = {}
     for key in old.keys() | new.keys():
         before, after = old.get(key), new.get(key)
         entity = new[key] if after is not None else old[key]
-        alias = hierarchy(entity, current["entities"] if after else baseline["entities"],
+        alias = hierarchy(entity, new_lookup if after else old_lookup,
                           current["aliases"], current["scopeAlias"])
         if alias in mapped:
             fail("duplicate_identity")
@@ -930,7 +937,10 @@ def write_existing_draft(root: Path, subscription: str, resource_group: str, ref
             candidate_ref = run_token(directory.name)
             if not (directory / "complete.json").is_file():
                 continue
-            candidate = validate_snapshot(load_json(directory / "snapshot.json"), scope_hash)
+            candidate_data = load_json(directory / "snapshot.json")
+            if not compatible_snapshot(candidate_data):
+                continue
+            candidate = validate_snapshot(candidate_data, scope_hash)
             if candidate["endedAt"] == result["comparison"]["baseline"]:
                 candidate_marker = load_json(directory / "complete.json")
                 candidate_result = load_json(directory / "result.json")

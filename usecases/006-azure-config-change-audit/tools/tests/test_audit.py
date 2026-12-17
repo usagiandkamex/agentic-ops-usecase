@@ -3,6 +3,7 @@ import copy
 import contextlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -214,6 +215,52 @@ class AuditTest(unittest.TestCase):
             audit.write_existing_draft(self.root, SUB, GROUP, ref)
         self.assertFalse(draft.exists())
 
+    def test_draft_skips_incompatible_snapshots_but_rejects_invalid_versions(self):
+        self.run_snapshot()
+        baseline_dir = next(self.scope_dir().glob("*-run-*"))
+        self.data["ruleCollectionGroups"][0]["properties"]["ruleCollections"][0]["rules"][0]["destinationPorts"] = ["80"]
+        result = self.run_snapshot()
+        ref = result["changes"][0]["evidence"]["current"]
+        draft = next(self.scope_dir().glob("*-" + ref)) / "issue-draft.md"
+        draft.unlink()
+        incompatible = self.scope_dir() / ("run-" + uuid.uuid4().hex)
+        shutil.copytree(baseline_dir, incompatible)
+        snapshot_path = incompatible / "snapshot.json"
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        for field, value in (("version", audit.VERSION + 1), ("apiVersion", "old"), ("version", True)):
+            with self.subTest(field=field, value=value):
+                changed = dict(snapshot, **{field: value})
+                snapshot_path.write_text(json.dumps(changed), encoding="utf-8")
+                if value is True:
+                    with self.assertRaisesRegex(audit.AuditError, "invalid_record"):
+                        audit.write_existing_draft(self.root, SUB, GROUP, ref)
+                    self.assertFalse(draft.exists())
+                else:
+                    audit.write_existing_draft(self.root, SUB, GROUP, ref)
+                    self.assertTrue(draft.exists())
+                    draft.unlink()
+
+    def test_hierarchy_lookups_are_reused_for_each_snapshot(self):
+        self.run_snapshot()
+        baseline_dir = next(self.scope_dir().glob("*-run-*"))
+        self.data["ruleCollectionGroups"][0]["properties"]["ruleCollections"][0]["rules"] = []
+        result = self.run_snapshot()
+        current_dir = next(p for p in self.scope_dir().glob("*-run-*") if p != baseline_dir)
+        current_ref = audit.run_token(current_dir.name)
+        baseline = json.loads((baseline_dir / "snapshot.json").read_text(encoding="utf-8"))
+        current = json.loads((current_dir / "snapshot.json").read_text(encoding="utf-8"))
+        prior_ref = audit.run_token(baseline_dir.name)
+        with mock.patch.object(audit, "hierarchy", wraps=audit.hierarchy) as hierarchy:
+            self.assertEqual(audit.compare(baseline, current, prior_ref, current_ref), result)
+            lookups = [call.args[1] for call in hierarchy.call_args_list]
+            self.assertEqual(len({id(lookup) for lookup in lookups}), 2)
+            self.assertTrue(all(isinstance(lookup, dict) for lookup in lookups))
+        with mock.patch.object(audit, "hierarchy", wraps=audit.hierarchy) as hierarchy:
+            audit.render_draft(result, baseline, current, prior_ref, current_ref)
+            calls_per_pass = len(baseline["entities"])
+            for calls in (hierarchy.call_args_list[:calls_per_pass], hierarchy.call_args_list[calls_per_pass:]):
+                self.assertEqual(len({id(call.args[1]) for call in calls}), 2)
+
     def test_display_name_case_is_preserved_but_not_compared(self):
         self.run_snapshot()
         rule = self.data["ruleCollectionGroups"][0]["properties"]["ruleCollections"][0]["rules"][0]
@@ -294,6 +341,28 @@ class AuditTest(unittest.TestCase):
         (scope / ("run-" + uuid.uuid4().hex)).mkdir()
         later = self.run_snapshot()
         self.assertEqual(later["comparison"]["baseline"], first["comparison"]["current"])
+
+    def test_baseline_rejects_mismatched_comparison_time_in_any_completed_record(self):
+        self.run_snapshot()
+        first_dir = next(self.scope_dir().glob("*-run-*"))
+        self.run_snapshot()
+        result_path = first_dir / "result.json"
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+        result["comparison"]["current"] = "2000-01-01T00:00:00.000000Z"
+        result_path.write_text(json.dumps(result), encoding="utf-8")
+        with self.assertRaisesRegex(audit.AuditError, "invalid_record"):
+            self.run_snapshot()
+
+    def test_baseline_tie_breaks_by_run_reference(self):
+        fixed = "2026-12-17T02:19:00.000000Z"
+        with mock.patch.object(audit, "now", return_value=fixed):
+            self.run_snapshot()
+            self.run_snapshot()
+        runs = list(self.scope_dir().glob("*-run-*"))
+        expected = max(audit.run_token(run.name) for run in runs)
+        snapshot, ref = audit.baseline_for(self.scope_dir(), audit.scope_hash_for(SUB, GROUP))
+        self.assertEqual(snapshot["endedAt"], fixed)
+        self.assertEqual(ref, expected)
 
     def test_duplicate_entity_and_unknown_rule_type_fail(self):
         self.data["azureFirewalls"] *= 2
